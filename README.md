@@ -25,10 +25,27 @@ Current psdzdata ships CAFDs with every FDL name trimmed to `.`. E-Sys then show
 
 Everything above ships with the repo, so a fresh install sees every shared name. Only your private `my_names.tsv` and cheat sheets you add yourself stay local.
 
-### E-Sys connection targets and coverage
+### Main series and E-Sys connection target
 
-Use the target table or the chassis lookup in OpenLauncher Settings to find your **E-Sys connection target**.
-For example, **F80, F82, F83 and F87 use F020** (also written `F20`).
+BMW gives every chassis two codes, and they often look alike. They come from different BMW data and go in
+different places:
+
+- **Main series** groups the CAFDs and vehicle profiles a chassis uses. Set it under **Main series** in
+  OpenLauncher's Settings: it decides which CAFDs OpenLauncher names and labels.
+- **E-Sys connection target** is what you select in E-Sys when connecting. It's the first part of the car's I-step
+  (`S18A-26-11-520` → `S18A`).
+
+| Chassis | Main series (Settings) | E-Sys connection target |
+|---|---|---|
+| F82 (M4) | `F030` | `F020` (E-Sys lists it as `F20`) |
+| F87 (M2) | `F020` | `F020` (`F20`) |
+| G20 (3 Series) | `G020` | `S18A` |
+| G80 (M3) | `G020` | `S18A` |
+| G01 (X3) | `G001` | `S15A` |
+
+The two codes differ for 78 of the 175 chassis psdzdata has connection data for. The **chassis lookup** in OpenLauncher's Settings shows both for yours.
+
+### Coverage
 
 The coverage bars below count CAFD ids by **main series**, not by E-Sys connection target: those with BMW's
 own names, those with only E-Sys Plus's names (shown with ` (?)`, check before coding), and the rest, which
@@ -43,7 +60,7 @@ every ECU or function on your car. For an F82's GHAS (`000007C3`), version 019.0
 
 Not in the chart: BMW i (I001), Rolls-Royce (RR01/RR11/RR21), Motorrad (K-series) and the other ranges in psdzdata, where 109 of 195 CAFD ids (56%) have BMW's own names and 43 more (22%) E-Sys Plus names.
 
-OpenLauncher works with any CAFD/FP main series: set it under **Main series** in Settings. That's the main series in the CAFDs' vehicle profile (F030 for an F82), not the E-Sys connection target (F020 for an F82). Most current CAFD versions are newer than the last psdzdata that carried names, so across every G020 CAFD version only about 0.5% of functions carry BMW's own names; about 56% carry a name marked ` (?)` (mostly E-Sys Plus's reference names, realigned). OpenLauncher dynamically calculates the rest: functions are named from their group, byte and mask, and values are labelled with their coding rules. Untrimmed dumps of CAFDs your series doesn't share with those raise its bar the most ([CONTRIBUTING.md](CONTRIBUTING.md)).
+OpenLauncher works with any main series ([above](#main-series-and-e-sys-connection-target)). Most current CAFD versions are newer than the last psdzdata that carried names, so across every G020 CAFD version only about 0.5% of functions carry BMW's own names; about 56% carry a name marked ` (?)` (mostly E-Sys Plus's reference names, realigned). OpenLauncher dynamically calculates the rest: functions are named from their group, byte and mask, and values are labelled with their coding rules. Untrimmed dumps of CAFDs your series doesn't share with those raise its bar the most ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ### Before / after
 The same BDC NCD (CAFD 00007083) in E-Sys's FDL-Editor, first in stock E-Sys, then in E-Sys started from OpenLauncher:
@@ -74,8 +91,8 @@ It also includes a **BimmerCode Backup Editor**: edit parameters inside BimmerCo
 
 ## Quick start
 1. Open **OpenLauncher** (the shortcut, or `OpenLauncher.bat`).
-2. Check the **E-Sys folder** (found automatically if it's in the usual place) and the **Main series** of your car's CAFDs (`F030` for an F82; the dropdown lists the chassis in each). Leave psdzdata empty to use the one E-Sys is set up with. Press **Save settings**.
-3. Use the **E-Sys connection target** lookup in Settings to find the target for your chassis (for example, `F020` for F82). Press **Start E-Sys with Open CAFD Map**, select the target in E-Sys when connecting, and open a CAFD. The tree shows names and labels without a full build.
+2. Check the **E-Sys folder** (found automatically if it's in the usual place) and the **Main series** of your car (`F030` for an F82, not the E-Sys target; the dropdown lists the chassis in each). Leave psdzdata empty to use the one E-Sys is set up with. Press **Save settings**.
+3. Pick your chassis in the **chassis lookup** in Settings to see its E-Sys connection target (`F020` for an F82, listed as `F20` in E-Sys). Press **Start E-Sys with Open CAFD Map**, select the target in E-Sys when connecting, and open a CAFD. The tree shows names and labels without a full build.
    - The first start reads your psdzdata's FA→FP mapping once (about 20 seconds) so option codes like `SA5AC` show up.
    - A CAFD opened for the first time shows BMW's untrimmed names straight away. Within a few seconds its full definition is built in the background (every shared name, value labels from the coding rules, your `my_names.tsv`) and the tree updates by itself. Later opens are instant.
 4. You don't need **Build definitions**: E-Sys builds each CAFD's definition when you open it, and the **BimmerCode Backup Editor** builds definitions for just the CAFDs in your backups (usually under a minute). A full build (half an hour or more) is only for the command-line search tools.
