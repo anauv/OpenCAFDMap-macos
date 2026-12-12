@@ -31,7 +31,8 @@ BMW gives every chassis two codes, and they often look alike. They come from dif
 different places:
 
 - **Main series** groups the CAFDs and vehicle profiles a chassis uses. Set it under **Main series** in
-  OpenLauncher's Settings: it decides which CAFDs OpenLauncher names and labels.
+  OpenLauncher's Settings: value labels, the option codes behind each value (`wert_02 aktiv [SA5AC]`), are worked
+  out for it. Names don't depend on it.
 - **E-Sys connection target** is what you select in E-Sys when connecting. It's the first part of the car's I-step
   (`S18A-26-11-520` → `S18A`).
 
@@ -44,6 +45,10 @@ different places:
 | G01 (X3) | `G001` | `S15A` |
 
 The two codes differ for 78 of the 175 chassis psdzdata has connection data for. The **chassis lookup** in OpenLauncher's Settings shows both for yours.
+
+With the wrong main series, E-Sys still shows the same names, but value labels lose their option codes or show
+`[n/a ...]`: labelling one G20 CAFD as `F030` instead of `G020` kept all 3,056 names and changed 1,511 value labels
+(`R_GANG_AKUSTIK_ENABLE`: `aktiv [SA807]` became `aktiv [n/a here]`).
 
 ### Coverage
 
