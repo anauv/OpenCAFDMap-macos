@@ -384,7 +384,7 @@ class OpenLauncher(tk.Tk):
             hl = ttk.Label(s, text=hlp[:1].upper() + hlp[1:], style="CardMuted.TLabel")
             hl.grid(row=r + 1, column=1, sticky="w", pady=(1, 8))
             if key in ("series", "ista_db"):
-                hl.configure(wraplength=560, justify="left")
+                hl.configure(wraplength=470, justify="left")   # the help column is ~480 px wide: wider text is cut off
             if key == "ista_db":              # live: decrypted (usable) or encrypted / not a DiagDocDb
                 self.ista_status = hl
                 v.trace_add("write", lambda *_: self._ista_status())
