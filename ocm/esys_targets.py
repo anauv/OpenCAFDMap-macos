@@ -62,6 +62,16 @@ def load(folder=FA_DIR):
 
 
 TARGET_CHASSIS, CHASSIS_TARGET, SERIES_CHASSIS = load()
+CHASSIS_SERIES = {ch: s for s, chs in SERIES_CHASSIS.items() for ch in chs}   # every chassis has one main series
+
+
+def explain(chassis):
+    """Settings' chassis lookup: the two codes BMW gives a chassis. They often look alike (F82: main series F030,
+    E-Sys target F020) or not at all (G20: G020 and S18A), and they're used in different places."""
+    ms, t = CHASSIS_SERIES.get(chassis), CHASSIS_TARGET.get(chassis)
+    parts = ([f"Main series (setting above): {ms}"] if ms else []) + \
+            ([f"E-Sys connection target: {target_label(t)}, the start of the car's I-step"] if t else [])
+    return "   \u00b7   ".join(parts) or "Not in psdzdata's tables"
 
 
 def target_label(target):

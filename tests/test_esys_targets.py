@@ -18,6 +18,16 @@ class ConnectionTargets(unittest.TestCase):
         self.assertIn("F87", T.SERIES_CHASSIS["F020"])
         self.assertEqual(T.target_label("F020"), "F020 (F20)")
 
+    def test_lookup_names_both_codes(self):
+        """Settings' chassis lookup says which code goes where: they look alike (F82) or not at all (G20)."""
+        f82, g20 = T.explain("F82"), T.explain("G20")
+        self.assertIn("Main series (setting above): F030", f82)
+        self.assertIn("E-Sys connection target: F020 (F20)", f82)
+        self.assertIn("Main series (setting above): G020", g20)
+        self.assertIn("E-Sys connection target: S18A", g20)
+        self.assertEqual(T.CHASSIS_SERIES["F87"], "F020")      # the M2 really is main series F020
+        self.assertEqual(T.explain("XYZ"), "Not in psdzdata's tables")
+
     def test_targets_span_main_series(self):
         for chassis, target in (("F15", "F025"), ("F45", "F056"), ("F97", "S15A"), ("G08", "S15C"),
                                 ("G06", "S18A"), ("G82", "S18A"), ("G87", "S18A"), ("G70", "G070")):

@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "ocm"))
 import config  # noqa: E402
 import esys  # noqa: E402
-from esys_targets import CHASSIS_TARGET, SERIES_CHASSIS, target_label  # noqa: E402
+from esys_targets import CHASSIS_TARGET, SERIES_CHASSIS, explain  # noqa: E402
 import pipeline  # noqa: E402
 import updater  # noqa: E402
 import appicon  # noqa: E402
@@ -392,15 +392,22 @@ class OpenLauncher(tk.Tk):
 
         target = ui.card(page, padding=(22, 16))
         target.outer.pack(fill="x", pady=(14, 0))
-        ttk.Label(target, text="E-Sys connection target", style="CardH.TLabel").pack(anchor="w", pady=(0, 8))
-        chassis = ttk.Combobox(target, values=list(CHASSIS_TARGET), state="readonly", width=12)
+        ttk.Label(target, text="Chassis lookup: main series and E-Sys connection target", style="CardH.TLabel"
+                  ).pack(anchor="w", pady=(0, 4))
+        ttk.Label(target, text="BMW gives every chassis two codes that often look alike. The main series groups the "
+                               "CAFDs OpenLauncher names (Main series above). The E-Sys connection target is what you "
+                               "select when connecting in E-Sys, the start of the car's I-step.",
+                  style="CardMuted.TLabel", wraplength=760, justify="left").pack(anchor="w", pady=(0, 8))
+        row = ttk.Frame(target, style="Card.TFrame")
+        row.pack(fill="x")
+        chassis = ttk.Combobox(row, values=list(CHASSIS_TARGET), state="readonly", width=12)
         chassis.pack(side="left")
-        target_help = ttk.Label(target, text=("Choose your chassis code" if CHASSIS_TARGET else
-                                              "No chassis list yet: Check for updates brings data\\fa"),
-                                style="CardMuted.TLabel")
+        target_help = ttk.Label(row, text=("Choose your chassis code" if CHASSIS_TARGET else
+                                           "No chassis list yet: Check for updates brings data\\fa"),
+                                style="CardMuted.TLabel", wraplength=620, justify="left")
         target_help.pack(side="left", padx=(12, 0))
         chassis.bind("<<ComboboxSelected>>",
-                     lambda _: target_help.configure(text=f"Select {target_label(CHASSIS_TARGET[chassis.get()])} in E-Sys"))
+                     lambda _: target_help.configure(text=explain(chassis.get())))
 
         o = ui.card(page, padding=(22, 16))
         o.outer.pack(fill="x", pady=(14, 0))
