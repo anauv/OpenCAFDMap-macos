@@ -27,7 +27,8 @@ FIELDS = [  # key, label, kind, help
     ("esys_dir", "E-Sys folder", "dir", "contains E-Sys.bat, jre\\ and lib\\"),
     ("psdzdata_dir", "psdzdata folder", "dir", "empty = the one E-Sys is set up with"),
     ("series", "Main series", "series",
-     "The CAFDs' main series (F030 for an F82), not the E-Sys target: see below"),
+     "Your car's main series (F030 for an F82). Value labels and their option codes are worked out for it; names "
+     "don't depend on it. Not the E-Sys target: see the lookup below"),
     ("context", "Reference vehicle", "context", "shortens value labels to what matters for this vehicle class"),
     ("esys_ui_scale", "E-Sys UI scale", "uiscale", "try 1 if E-Sys's window gets drawn over itself on a scaled display"),
     ("esys_language", "E-Sys language", "esyslang", "E-Sys's menus and messages, for E-Sys started by OpenLauncher"),
@@ -394,9 +395,9 @@ class OpenLauncher(tk.Tk):
         target.outer.pack(fill="x", pady=(14, 0))
         ttk.Label(target, text="Chassis lookup: main series and E-Sys connection target", style="CardH.TLabel"
                   ).pack(anchor="w", pady=(0, 4))
-        ttk.Label(target, text="BMW gives every chassis two codes that often look alike. The main series groups the "
-                               "CAFDs OpenLauncher names (Main series above). The E-Sys connection target is what you "
-                               "select when connecting in E-Sys, the start of the car's I-step.",
+        ttk.Label(target, text="BMW gives every chassis two codes that often look alike. The main series (setting "
+                               "above) is what OpenLauncher works out value labels for. The E-Sys connection target is "
+                               "what you select when connecting in E-Sys, the start of the car's I-step.",
                   style="CardMuted.TLabel", wraplength=760, justify="left").pack(anchor="w", pady=(0, 8))
         row = ttk.Frame(target, style="Card.TFrame")
         row.pack(fill="x")
