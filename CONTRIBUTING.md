@@ -88,6 +88,8 @@ Don't edit `definitions.json`. After your pull request is merged, GitHub bumps t
 ## Code
 Bug fixes and improvements to the tools are welcome too. Keep the launcher-only rule: nothing may be installed into, patched into or written to the E-Sys folder.
 
+For local CAFD analysis, `esys\decrypt.js` accepts a comma-separated list of CAFD IDs or exact files. Use a separate workspace cache per main series. Rerunning retries failed decryptions and recreates missing outputs. Older installations exposing the `Psdz` API use `Path.Home` by default; the optional final `legacyRoot` argument overrides it with the folder containing `psdzdata`. The script requires a Nashorn-capable Java runtime (the bundled Java 7 in some older installations cannot run it). Keep all outputs local.
+
 ## Branches and releases (maintainers)
 | Branch | What | Releases (tags) |
 |---|---|---|
