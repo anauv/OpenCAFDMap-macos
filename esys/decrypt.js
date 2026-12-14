@@ -6,6 +6,8 @@
 // Writes <outDir>\cafd_<id>_<main>_<sub>_<patch>.xml.gz for every CAFD whose fpInfo lists <mainSeries>,
 // and <fafpOut> = the newest FA->FP mapping (fafp) of that main series.
 // Keeps a manifest (manifest.tsv) so reruns skip files already handled.
+// Exit code: 0 = done; 3 = done, but some files could not be decrypted (ERR lines, "err" in the manifest; the next
+// run retries them): callers keep what was decrypted; anything else (PsdZ didn't start, a crash) = failed.
 var File = java.io.File;
 var Files = java.nio.file.Files;
 var Copy = java.nio.file.StandardCopyOption;
@@ -174,4 +176,5 @@ if (fafpOut) {
 }
 java.lang.System.err.println("DONE " + n + " processed, " + kept + " kept, " + errs + " errors, " +
   ((java.lang.System.currentTimeMillis() - t0) / 1000).toFixed(0) + "s");
-java.lang.System.exit(errs ? 1 : 0);
+var EXIT_SOME_FAILED = 3;
+java.lang.System.exit(errs ? EXIT_SOME_FAILED : 0);

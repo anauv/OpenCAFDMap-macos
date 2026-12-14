@@ -30,6 +30,9 @@ MAIN_CLASS = "com.bmw.esys.gui.control.Framework"
 CP_DIRS = ["3rd-party", "PsdZ", "UUID", "environment", "estcm", "", "fs", "odxchecker",
            os.path.join("odxchecker", "odx201", "lib"), "xml"]
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+# decrypt.js finished, but some files could not be decrypted (listed as ERR in its log; the next run retries them):
+# keep what was decrypted instead of failing the whole step.
+DECRYPT_SOME_FAILED = 3
 NASHORN_LAST = 14          # Java's JavaScript runner (Nashorn) was removed in Java 15
 TESTED_ESYS = ("25.",)     # E-Sys versions the in-E-Sys tools were tested on (others: Cheat Sheet Apply needs "Try anyway")
 

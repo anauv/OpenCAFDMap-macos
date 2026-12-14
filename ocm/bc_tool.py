@@ -282,7 +282,9 @@ def ensure_defs(out=print):
                                  cfg=_P.cfg, log=os.path.join(_P.logs, "decrypt_backups.log"))
         except SystemExit as e:
             sys.exit(f"Can't decrypt your backups' CAFDs: {e}")
-        if rc != 0:
+        if rc == esys.DECRYPT_SOME_FAILED:       # the rest was decrypted: build those, list the others as missing
+            out(f"Some CAFD versions could not be decrypted (see {os.path.join(_P.logs, 'decrypt_backups.log')})")
+        elif rc != 0:
             sys.exit(f"decrypt failed (exit {rc}); see {os.path.join(_P.logs, 'decrypt_backups.log')}")
     have = cached_versions()
     if not have:

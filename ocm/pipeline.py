@@ -43,8 +43,12 @@ def decrypt(P, out):
     os.makedirs(P.logs, exist_ok=True)
     rc = esys.run_script(os.path.join(config.ESYS_SCRIPTS, "decrypt.js"), [P.cache, P.cfg["series"], P.fafp],
                          cfg=P.cfg, log=os.path.join(P.logs, "decrypt.log"), on_line=out)
-    if rc != 0:
-        raise StepFailed(f"decrypt failed (exit {rc}); see {os.path.join(P.logs, 'decrypt.log')}")
+    log = os.path.join(P.logs, "decrypt.log")
+    if rc == esys.DECRYPT_SOME_FAILED:
+        out(f"Some CAFD files could not be decrypted (ERR lines in {log}); building with the rest. "
+            "The next build tries them again.")
+    elif rc != 0:
+        raise StepFailed(f"decrypt failed (exit {rc}); see {log}")
 
 
 def has_cheats(P):
