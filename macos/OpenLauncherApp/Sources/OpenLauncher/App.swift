@@ -10,10 +10,10 @@ struct OpenLauncherApp: App {
         Window("OpenLauncher", id: "main") {
             ContentView()
                 .environment(store)
-                .frame(minWidth: 860, minHeight: 560)
+                .frame(minWidth: 1080, minHeight: 620)
                 .task { await store.load() }
         }
-        .defaultSize(width: 1040, height: 680)
+        .defaultSize(width: 1180, height: 740)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .help) {
@@ -55,7 +55,7 @@ struct ContentView: View {
                 }
                 SidebarFooter()
             }
-            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+            .navigationSplitViewColumnWidth(210)
         } detail: {
             switch page ?? .esys {
             case .esys: ESysPage()

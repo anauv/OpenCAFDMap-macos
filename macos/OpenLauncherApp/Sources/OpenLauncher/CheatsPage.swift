@@ -23,7 +23,7 @@ struct CheatsPage: View {
                 Divider()
                 table(rows)
             }
-            .frame(minWidth: 480, idealWidth: 620)
+            .frame(minWidth: 460, idealWidth: 620)
             detail(rows.first { $0.id == picked })
                 .frame(minWidth: 280, idealWidth: 330, maxWidth: 460, maxHeight: .infinity)
         }
@@ -62,9 +62,9 @@ struct CheatsPage: View {
 
     func table(_ rows: [Cheat]) -> some View {
             Table(rows, selection: $picked) {
-                TableColumn("Code") { c in Text(c.d).lineLimit(1).help(c.d) }.width(min: 200, ideal: 340)
-                TableColumn("ECU") { c in Text(c.ecu).foregroundStyle(.secondary) }.width(min: 70, ideal: 110)
-                TableColumn("Series") { c in Text(c.series).foregroundStyle(.secondary) }.width(min: 50, ideal: 70)
+                TableColumn("Code") { c in Text(c.d).lineLimit(1).help(c.d) }.width(min: 160)
+                TableColumn("ECU") { c in Text(c.ecu).foregroundStyle(.secondary) }.width(min: 70, ideal: 90)
+                TableColumn("Series") { c in Text(c.series).foregroundStyle(.secondary) }.width(min: 50, ideal: 64)
             }
             .overlay {
                 if store.cheats == nil { ProgressView("Loading cheat codes…") }
