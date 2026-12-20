@@ -106,7 +106,7 @@ class Installs(unittest.TestCase):
 
 class Cheats(unittest.TestCase):
     def test_community_sheets_load_and_search(self):
-        codes = cheats.load({"cheat_sheets_dir": ""})
+        codes = cheats.load({"cheat_sheets_dir": tempfile.mkdtemp()})
         self.assertGreater(len(codes), 500)
         hit = cheats.search(codes, "laptimer")
         self.assertTrue(hit and all("laptimer" in cheats.as_text(r).lower() for r in hit))
@@ -115,12 +115,22 @@ class Cheats(unittest.TestCase):
 
 class OwnCheats(unittest.TestCase):
     def setUp(self):
-        self.cfg = {"cheat_sheets_dir": tempfile.mkdtemp(), "cheats_hidden": []}
+        self.cfg = {"cheat_sheets_dir": tempfile.mkdtemp()}
         self.code = {"d": "Angel Eyes 100%", "ecu": "FEM_BODY", "cafd": "794", "series": "F020,F030",
                      "raw": [{"group": "3062", "start": "68", "end": "", "mask": "11111111", "value": "64"}]}
 
     def mine(self):
         return [c for c in cheats.load(self.cfg) if c["mine"]]
+
+    def test_community_sheets_are_copied_into_your_folder(self):
+        cheats.load(self.cfg)
+        names = sorted(os.listdir(self.cfg["cheat_sheets_dir"]))
+        self.assertEqual(names, sorted(os.path.basename(f) for f in cheats.community_sheets()))
+        os.remove(os.path.join(self.cfg["cheat_sheets_dir"], names[0]))
+        cheats.load(self.cfg)                                   # a sheet you deleted isn't copied again
+        self.assertNotIn(names[0], os.listdir(self.cfg["cheat_sheets_dir"]))
+        self.assertEqual(cheats.restore(self.cfg), 1)
+        self.assertIn(names[0], os.listdir(self.cfg["cheat_sheets_dir"]))
 
     def test_add_edit_delete_own_code(self):
         cid = cheats.save(self.cfg, self.code)
@@ -132,17 +142,19 @@ class OwnCheats(unittest.TestCase):
         self.assertEqual([c["d"] for c in self.mine()], ["Angel Eyes 50%"])
         cheats.delete(self.cfg, cid2)
         self.assertEqual(self.mine(), [])
-        self.assertEqual(self.cfg["cheats_hidden"], [])
 
-    def test_editing_a_community_code_hides_it(self):
+    def test_editing_a_community_code_changes_its_sheet(self):
         orig = cheats.search(cheats.load(self.cfg), "laptimer")[0]
-        cheats.save(self.cfg, {"d": orig["d"] + " v2", "ecu": orig["ecu"], "cafd": orig["cafd"], "raw": orig["raw"]},
-                    replaces=orig["id"])
-        ids = {c["id"] for c in cheats.load(self.cfg)}
-        self.assertNotIn(orig["id"], ids)
-        self.assertEqual(len(self.mine()), 1)
-        self.assertEqual(cheats.restore(self.cfg), 1)
-        self.assertIn(orig["id"], {c["id"] for c in cheats.load(self.cfg)})
+        path = os.path.join(self.cfg["cheat_sheets_dir"], orig["sheet"] + ".xml")
+        new_id = cheats.save(self.cfg, {"d": orig["d"] + " v2", "ecu": orig["ecu"], "cafd": orig["cafd"],
+                                        "series": orig["series"], "raw": orig["raw"]}, replaces=orig["id"])
+        codes = {c["id"]: c for c in cheats.load(self.cfg)}
+        self.assertNotIn(orig["id"], codes)
+        self.assertEqual((codes[new_id]["d"], codes[new_id]["sheet"]), (orig["d"] + " v2", orig["sheet"]))
+        self.assertIn(" v2", open(path, encoding="utf-8").read())
+        self.assertEqual(self.mine(), [])
+        cheats.delete(self.cfg, new_id)
+        self.assertNotIn(" v2", open(path, encoding="utf-8").read())
 
     def test_bad_input_says_what_to_fix(self):
         with self.assertRaisesRegex(ValueError, "mask"):
@@ -151,12 +163,12 @@ class OwnCheats(unittest.TestCase):
             cheats.save(self.cfg, dict(self.code, raw=[]))
 
     def test_import_sheet(self):
-        src = os.path.join(tempfile.mkdtemp(), "FDLCodes.xml")
+        src = os.path.join(tempfile.mkdtemp(), "Extra.xml")
         with open(src, "w") as f:
-            f.write('<FDL><!-- sample --><cafd id="00000A3F" name="IHKA"><code description="AC Memory"><group id="3002">'
+            f.write('<FDL><!-- sample --><cafd id="00000A3F" name="IHKA"><code description="AC Memory xyz"><group id="3002">'
                     '<function start="0" end="0" mask="00000010b">Aktiv</function></group></code></cafd></FDL>')
         self.assertEqual(cheats.import_sheet(self.cfg, src), 1)
-        self.assertTrue(any(c["d"] == "AC Memory" and c["sheet"] == "FDLCodes" for c in cheats.load(self.cfg)))
+        self.assertTrue(any(c["d"] == "AC Memory xyz" and c["sheet"] == "Extra" for c in cheats.load(self.cfg)))
         with open(src, "w") as f:
             f.write("<other/>")
         with self.assertRaisesRegex(ValueError, "FDL"):

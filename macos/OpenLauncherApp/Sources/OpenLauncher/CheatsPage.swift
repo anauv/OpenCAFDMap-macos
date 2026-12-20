@@ -53,8 +53,7 @@ struct CheatsPage: View {
                 Task { await store.cheatAction(["cheat-delete", c.id]); picked = nil }
             }
         } message: { c in
-            Text(c.mine ? "It's deleted from My codes."
-                        : "It's hidden from the list. Restore Removed Codes brings it back.")
+            Text("It's deleted from \(c.sheet).xml in your cheat code folder.")
         }
         .dropDestination(for: URL.self) { urls, _ in
             let xmls = urls.filter { $0.pathExtension.lowercased() == "xml" }
@@ -101,11 +100,11 @@ struct CheatsPage: View {
                 Button("New Code…") { editing = EditRequest(draft: newDraft()) }
                 Button("Import Cheat Sheet…") { chooseImport() }
                 Divider()
-                Button("Show Cheat Sheet Folder") {
+                Button("Show Cheat Code Folder") {
                     if let f = store.cheats?.folder, !f.isEmpty { NSWorkspace.shared.open(URL(fileURLWithPath: f)) }
                 }
                 .disabled((store.cheats?.folder ?? "").isEmpty)
-                Button("Restore Removed Codes (\(store.cheats?.hidden ?? 0))") {
+                Button("Copy Back Deleted Community Sheets (\(store.cheats?.hidden ?? 0))") {
                     Task { await store.cheatAction(["cheat-restore"]) }
                 }
                 .disabled((store.cheats?.hidden ?? 0) == 0)
@@ -113,7 +112,7 @@ struct CheatsPage: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Import, folder, restore")
+                .help("Import, folder")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -204,7 +203,7 @@ struct CheatsPage: View {
                         Button(role: .destructive) { removing = c } label: { Image(systemName: "trash") }
                             .help("Remove this code")
                     }
-                    Text("Find these parameters in E-Sys's CAFD editor and set the values shown. Codes come from the community cheat sheets; check that they fit your car.")
+                    Text("Find these parameters in E-Sys's CAFD editor and set the values shown. Every code is in a cheat sheet in your cheat code folder (… > Show Cheat Code Folder); check that it fits your car.")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(6)
                 }
                 .padding(18)
@@ -234,7 +233,7 @@ struct CheatsPage: View {
     func chooseImport() {
         let panel = NSOpenPanel()
         panel.title = "Import Cheat Sheet"
-        panel.message = "Choose FDL cheat sheets (.xml). They're copied to your cheat sheet folder."
+        panel.message = "Choose FDL cheat sheets (.xml). They're copied to your cheat code folder."
         panel.prompt = "Import"
         panel.allowedContentTypes = [.xml]
         panel.allowsMultipleSelection = true
@@ -271,8 +270,8 @@ struct CheatEditor: View {
                     TextField("CAFD", text: $request.draft.cafd, prompt: Text("00000794"))
                     TextField("Series", text: $request.draft.series, prompt: Text("F020, F030 (optional)"))
                 } footer: {
-                    if let o = request.original, !o.mine {
-                        Text("This code comes from \(o.sheet). Your changed version is saved in My codes, and the original is hidden.")
+                    if let o = request.original {
+                        Text("Your change is saved in \(o.sheet).xml in your cheat code folder.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

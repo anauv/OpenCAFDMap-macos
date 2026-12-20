@@ -11,7 +11,7 @@ Every line on stdout is a JSON object: {"msg": "..."} while it works, then {"res
     backend.py set KEY JSON                  a setting (launch_labels, launch_mac_dialogs, ..., esys_language)
     backend.py data-dir PATH                 E-Sys's data folder
     backend.py cheats                        every cheat code
-    backend.py cheat-save JSON [REPLACES_ID] add a cheat code, or change one (yours in place, others: hide + copy)
+    backend.py cheat-save JSON [REPLACES_ID] add a cheat code (My codes.xml), or change one in its sheet
     backend.py cheat-delete ID | cheat-restore | cheat-import XML
     backend.py launch                        start the chosen E-Sys with the chosen psdzdata
     backend.py check-defs | update-defs | refresh-defs
@@ -96,7 +96,7 @@ def cheat_list(cfg):
     codes = cheats.load(cfg)
     return {"codes": [dict(r, fn=[{"group": g, "name": n, "value": v, "where": w} for g, n, v, w in r["fn"]],
                            text=cheats.as_text(r)) for r in codes],
-            "ecus": cheats.ecus(codes, 8), "hidden": len(cfg.get("cheats_hidden") or []),
+            "ecus": cheats.ecus(codes, 8), "hidden": len(cheats.missing_community(cfg)),
             "folder": cfg.get("cheat_sheets_dir") or ""}
 
 
@@ -178,7 +178,9 @@ def main(argv):
         config.save(cfg)
         return state(cfg)
     if cmd == "cheats":
-        return cheat_list(cfg)
+        res = cheat_list(cfg)
+        config.save(cfg)                       # the folder and the community sheets copied into it
+        return res
     if cmd in ("cheat-save", "cheat-delete", "cheat-restore", "cheat-import"):
         picked = None
         try:
@@ -189,7 +191,7 @@ def main(argv):
                 cheats.delete(cfg, args[0])
                 say("Removed.")
             elif cmd == "cheat-restore":
-                say(f"{cheats.restore(cfg)} codes are back.")
+                say(f"{cheats.restore(cfg)} community sheets copied back.")
             else:
                 say(f"Imported {cheats.import_sheet(cfg, args[0])} codes from {os.path.basename(args[0])}.")
         except ValueError as e:

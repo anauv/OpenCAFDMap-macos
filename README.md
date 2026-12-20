@@ -78,10 +78,11 @@ OpenLauncher has three pages: **E-Sys**, **Cheat codes** and **Settings**.
    (`~/Library/Application Support/OpenLauncher/app/workspace/definitions`), so the next time that CAFD opens
    with names straight away. Definition updates rebuild the kept ones with the new names.
 
-**Cheat codes** searches the community cheat sheets (filter by ECU, sort by clicking a column) and shows which
-values each code sets. **+** adds your own code, **Edit…** changes one, and the **…** menu imports FDL cheat sheets
-(`.xml`, or drop them on the page). Your codes are kept in `~/Library/Application Support/OpenLauncher/Cheat codes`;
-a community code you change or remove is hidden, not edited (**Restore Removed Codes** brings it back). **Settings** has E-Sys's data folder (where `CAF`, `FA`, `SVT` go;
+**Cheat codes** shows every code in your cheat code folder, `~/Library/Application Support/OpenLauncher/Cheat codes`:
+plain FDL cheat sheets (`.xml`), nothing built in. The first time, the community sheets are copied there (new ones
+arrive with definition updates; a sheet you delete isn't copied again). Search, filter by ECU, sort by clicking a
+column. **+** adds a code to `My codes.xml`, **Edit…** changes a code in the sheet it's in, and the **…** menu imports
+sheets (or drop them on the page) and opens the folder. **Settings** has E-Sys's data folder (where `CAF`, `FA`, `SVT` go;
 default `~/Documents/E-Sys Data`, as `config/Esys.properties` still has Windows paths), five switches for E-Sys
 (labels, Finder file dialogs, menu bar at the top, FA/SVT backup, English) and updates.
 
