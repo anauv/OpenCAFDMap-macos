@@ -78,6 +78,40 @@ It also includes a **BimmerCode Backup Editor**: edit parameters inside BimmerCo
 
 > Open CAFD Map is not affiliated with BMW. Contributed files in `definitions\` come from their contributors. Coding a car is at your own risk.
 
+## macOS (this fork)
+
+This fork adds macOS support: OpenLauncher and E-Sys with Open CAFD Map's labels run on a Mac (Apple silicon or
+Intel), using the **Windows E-Sys folder** you already have (for example `E-Sys 22.06`). E-Sys's own `jre\` is a
+Windows JRE and is not used.
+
+**One app:** `macos/build_app.sh` builds `dist/OpenLauncher.app` with everything inside:
+- an open-source **Java 11 with JavaFX** ([Azul Zulu](https://www.azul.com/downloads/), GPLv2 + Classpath
+  Exception): E-Sys needs Java 11-14 (Nashorn) and JavaFX;
+- an open-source **Python with tkinter** ([python-build-standalone](https://github.com/astral-sh/python-build-standalone));
+- OpenLauncher itself. Both downloads are checked against their published SHA-256.
+
+```bash
+macos/build_app.sh
+open dist/OpenLauncher.app
+```
+
+On first start the app copies its program files to `~/Library/Application Support/OpenLauncher/app`, so
+Definition updates, `config.json` and `workspace/` work as on Windows.
+
+**Settings on a Mac:**
+- **E-Sys folder**: your Windows E-Sys folder (contains `E-Sys.bat` and `lib/`). Found automatically in `~`,
+  `~/Applications`, `/Applications`, `~/Documents` or `~/Downloads`.
+- **E-Sys data folder**: E-Sys's data folder on this Mac (CAF, FA, SVT, ...). `config/Esys.properties` usually
+  still has Windows paths (`C:\Data`); E-Sys started by OpenLauncher gets this folder as `Path.Home` (and the
+  psdzdata folder as `Path.PsdzHome`) in memory only. The file isn't changed.
+- **psdzdata folder**: the `psdzdata` folder on this Mac.
+
+**Without the app** (your own Python 3.10+ with tkinter and your own Java 11-14 with JavaFX): double-click
+`OpenLauncher.command`, and set `java_home` in `config.json` if `/usr/libexec/java_home` doesn't find it.
+
+**Limits on macOS:** E-Sys's Windows DLLs (EDIABAS, Vector, FlexRay) can't load, so connect over ENET (TCP).
+Launcher updates come as a new build of the app; Definition updates work as usual.
+
 ## Requirements
 - Windows with **E-Sys** and its **psdzdata** (the psdzdata folder E-Sys is set up with)
 - **Python 3.10+** with tkinter (the python.org installer includes it). No extra packages needed; setup can install Python for you.

@@ -224,6 +224,8 @@ def launcher_blocker(cfg=None):
     """Why this install can't be updated from inside OpenLauncher, or None."""
     if is_git_clone():
         return None if shutil.which("git") else "this is a git clone, but git isn't on PATH"
+    if os.name != "nt":
+        return "macOS: a new launcher version comes as a new OpenLauncher.app (Definition updates work as usual)"
     if launcher_installed() is None:
         return "source checkout without a VERSION file: install a release to get launcher updates"
     ws = os.path.normcase(os.path.abspath(config.Paths(cfg or config.load()).workspace))

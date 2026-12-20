@@ -5,6 +5,9 @@ Every tool reads its paths from here, so nothing is tied to one machine's drive 
 import glob
 import json
 import os
+import re
+import subprocess
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_FILE = os.path.join(ROOT, "config.json")
@@ -14,7 +17,9 @@ CONTRIB = os.path.join(ROOT, "definitions")   # contributed XMLs: CafdDefinition
 ESYS_SCRIPTS = os.path.join(ROOT, "esys")
 
 DEFAULTS = {
-    "esys_dir": "",              # E-Sys install folder (contains E-Sys.bat, jre\, lib\)
+    "esys_dir": "",              # E-Sys install folder (contains E-Sys.bat, jre\, lib\); on a Mac: the Windows E-Sys folder
+    "esys_data_dir": "",         # macOS/Linux: E-Sys's data folder (Path.Home; Esys.properties has Windows paths)
+    "java_home": "",             # macOS/Linux: Java 11-14 with JavaFX ("" = the one bundled in OpenLauncher.app)
     "psdzdata_dir": "",          # optional override; default = Path.PsdzHome from E-Sys's Esys.properties
     "series": "G020",            # main series to build, not the E-Sys connection target
     "workspace": "",             # where the DB, decrypted cache, definitions, logs go (default: <repo>\workspace)
@@ -105,7 +110,41 @@ def ista_db_status(path):
     return "bad", f"\u2717 {what}: the shipped option titles are used"
 
 
+def _is_win_path(p):
+    return bool(re.match(r"^[A-Za-z]:[\\/]|^\\\\", p or ""))
+
+
+def native(p):
+    """A path from E-Sys's settings, or '' on macOS/Linux when it is a Windows path (C:\\Data) that can't exist here."""
+    return "" if os.name != "nt" and _is_win_path(p) else (p or "")
+
+
+def esys_home(cfg):
+    """E-Sys's data folder (Path.Home: CAF, FA, SVT, ...). macOS/Linux: esys_data_dir from Settings first."""
+    if os.name != "nt" and cfg.get("esys_data_dir"):
+        return cfg["esys_data_dir"]
+    return native(esys_properties(cfg).get("Path.Home", ""))
+
+
+def open_path(path):
+    """Show a folder or file in Explorer / Finder."""
+    if os.name == "nt":
+        os.startfile(path)
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+
+
 def guess_esys_dir():
+    if os.name != "nt":
+        home = os.path.expanduser("~")
+        pats = [os.path.join(b, p) for b in (home, os.path.join(home, "Applications"), "/Applications",
+                                             os.path.join(home, "Documents"), os.path.join(home, "Downloads"))
+                for p in ("E-Sys*", "ESG/E-Sys*", "EC-Apps/E-Sys*", "*esys*/E-Sys*", "*E-Sys*/E-Sys*")]
+        for pat in pats:
+            for d in sorted(glob.glob(pat), reverse=True):
+                if os.path.isfile(os.path.join(d, "lib", "esysGui.jar")):
+                    return d
+        return ""
     for pat in (r"C:\EC-Apps\ESG\E-Sys", r"C:\EC-Apps\E-Sys*", r"C:\ESG\E-Sys*", r"C:\Program Files*\E-Sys*"):
         for d in sorted(glob.glob(pat), reverse=True):
             if os.path.exists(os.path.join(d, "E-Sys.bat")) and os.path.isdir(os.path.join(d, "lib")):
@@ -129,7 +168,9 @@ def esys_properties(cfg):
 def psdzdata_dir(cfg):
     if cfg.get("psdzdata_dir"):
         return cfg["psdzdata_dir"]
-    home = esys_properties(cfg).get("Path.PsdzHome", "")
+    home = native(esys_properties(cfg).get("Path.PsdzHome", ""))
+    if not home and os.name != "nt":
+        home = cfg.get("esys_data_dir") or ""
     return os.path.join(home, "psdzdata") if home else ""
 
 

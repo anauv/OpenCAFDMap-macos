@@ -25,6 +25,13 @@ C = {
 
 
 def fonts(root):
+    if sys.platform == "darwin":   # Tk on macOS: 72 dpi points, so Windows' 10 pt is too small
+        fam, mono, k = "Helvetica Neue", "Menlo", 3
+        return {
+            "body": (fam, 10 + k), "small": (fam, 9 + k), "bold": (fam, 10 + k, "bold"), "title": (fam, 22, "bold"),
+            "h2": (fam, 15, "bold"), "stat": (fam, 18, "bold"), "big": (fam, 16, "bold"), "mono": (mono, 11),
+            "brand": (fam, 17, "bold"),
+        }
     fam = "Segoe UI" if "Segoe UI" in tkfont.families(root) else "TkDefaultFont"
     mono = next((m for m in ("Cascadia Mono", "Consolas", "Courier New") if m in tkfont.families(root)), "TkFixedFont")
     return {

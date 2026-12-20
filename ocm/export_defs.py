@@ -63,7 +63,8 @@ def esys_data_versions(cfg):
     """CAFD versions you work with in E-Sys: every SVT in its SVT folder and every CAFD_*.ncd under its CAF and
     NCD folders (E-Sys's own Path.Home / Path.NcdRootDir settings, read-only)."""
     props = config.esys_properties(cfg) if cfg.get("esys_dir") else {}
-    home, ncd_root = props.get("Path.Home", ""), props.get("Path.NcdRootDir", "")
+    home = config.esys_home(cfg) if cfg.get("esys_dir") else ""
+    ncd_root = config.native(props.get("Path.NcdRootDir", ""))
     svts = glob.glob(os.path.join(home, "SVT", "**", "*.xml"), recursive=True) if home else []
     out = svt_versions(svts)
     for d in {os.path.join(home, "CAF") if home else "", ncd_root}:

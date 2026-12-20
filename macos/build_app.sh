@@ -1,0 +1,105 @@
+#!/bin/bash
+# Builds OpenLauncher.app for macOS: one app with everything inside.
+#   - this OpenLauncher (Open CAFD Map) checkout
+#   - Azul Zulu 11 JRE with JavaFX (open source, GPLv2+CE): E-Sys needs Java 11-14 (Nashorn) and JavaFX;
+#     the Windows jre\ inside an E-Sys folder can't run on a Mac and is not used
+#   - a standalone CPython with tkinter (python-build-standalone, open source)
+# Run: macos/build_app.sh [output folder]   (default: dist/)
+# E-Sys itself is NOT included: in the app you pick your (Windows) E-Sys folder, e.g. "E-Sys 22.06".
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="$(dirname "$HERE")"
+OUT="${1:-$SRC/dist}"
+ARCH="$(uname -m)"                       # arm64 or x86_64
+case "$ARCH" in arm64) ZARCH=aarch64; PARCH=aarch64 ;; x86_64) ZARCH=x64; PARCH=x86_64 ;; *) echo "unsupported $ARCH"; exit 1 ;; esac
+CACHE="$SRC/macos/.cache"; mkdir -p "$CACHE" "$OUT"
+
+fetch() {   # url file sha256
+  local url="$1" f="$2" sum="$3"
+  if [ ! -f "$f" ] || [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" != "$sum" ]; then
+    echo "Downloading $url"
+    curl -fL --retry 3 -o "$f.part" "$url"
+    mv "$f.part" "$f"
+  fi
+  local got; got="$(shasum -a 256 "$f" | cut -d' ' -f1)"
+  [ "$got" = "$sum" ] || { echo "CHECKSUM MISMATCH for $f ($got != $sum)"; rm -f "$f"; exit 1; }
+}
+
+json() { /usr/bin/python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
+
+# --- Zulu 11 JRE + JavaFX
+echo "Looking up Azul Zulu 11 JRE with JavaFX ($ZARCH)..."
+Q="https://api.azul.com/metadata/v1/zulu/packages/?java_version=11&os=macos&arch=$ZARCH&java_package_type=jre&javafx_bundled=true&archive_type=tar.gz&release_status=ga&latest=true&page_size=1"
+ZID="$(curl -fsSL "$Q" | json 'd[0]["package_uuid"]')"
+ZMETA="$(curl -fsSL "https://api.azul.com/metadata/v1/zulu/packages/$ZID")"
+ZURL="$(echo "$ZMETA" | json 'd["download_url"]')"
+ZSUM="$(echo "$ZMETA" | json 'd["sha256_hash"]')"
+ZTAR="$CACHE/$(basename "$ZURL")"
+fetch "$ZURL" "$ZTAR" "$ZSUM"
+
+# --- standalone Python with tkinter
+echo "Looking up python-build-standalone (CPython 3.12, $PARCH)..."
+REL="$(curl -fsSL https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest)"
+PURL="$(echo "$REL" | /usr/bin/python3 -c "
+import json,sys,re
+d=json.load(sys.stdin)
+for a in d['assets']:
+    n=a['name']
+    if re.match(r'cpython-3\.12\.\d+\+\d+-$PARCH-apple-darwin-install_only\.tar\.gz$', n):
+        print(a['browser_download_url']); break")"
+[ -n "$PURL" ] || { echo "no python-build-standalone asset found"; exit 1; }
+PSUMS="$(curl -fsSL "$(dirname "$PURL")/SHA256SUMS")"
+PSUM="$(echo "$PSUMS" | grep " $(basename "$PURL")\$" | cut -d' ' -f1)"
+PTAR="$CACHE/$(basename "$PURL")"
+fetch "$PURL" "$PTAR" "$PSUM"
+
+# --- assemble
+APP="$OUT/OpenLauncher.app"
+echo "Building $APP"
+rm -rf "$APP"
+R="$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$R/jre" "$R/python" "$R/app"
+
+tar -xzf "$ZTAR" -C "$CACHE" && ZDIR="$(tar -tzf "$ZTAR" | head -1 | cut -d/ -f1)"
+JHOME="$CACHE/$ZDIR"; [ -d "$JHOME/zulu-11.jre/Contents/Home" ] && JHOME="$JHOME/zulu-11.jre/Contents/Home"
+[ -d "$JHOME/Contents/Home" ] && JHOME="$JHOME/Contents/Home"
+cp -R "$JHOME/" "$R/jre/"
+rm -rf "$CACHE/$ZDIR"
+tar -xzf "$PTAR" -C "$R"          # -> $R/python
+"$R/jre/bin/java" -version 2>&1 | head -1
+"$R/python/bin/python3" -c "import tkinter, sqlite3, ssl; print('python', tkinter.TkVersion)"
+
+# OpenLauncher itself (no git history, caches, workspace or local config)
+rsync -a --exclude .git --exclude workspace --exclude config.json --exclude dist --exclude 'macos/.cache' \
+      --exclude '__pycache__' --exclude '*.pyc' "$SRC/" "$R/app/"
+date -u +%Y%m%d%H%M%S > "$R/app/.app_build"
+
+# icon
+ICONSET="$CACHE/OpenLauncher.iconset"; rm -rf "$ICONSET"; mkdir -p "$ICONSET"
+for s in 16 32 128 256 512; do
+  sips -z $s $s "$SRC/assets/openlauncher.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s*2)) $((s*2)) "$SRC/assets/openlauncher.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$R/OpenLauncher.icns"
+
+cp "$HERE/OpenLauncher.sh" "$APP/Contents/MacOS/OpenLauncher"; chmod +x "$APP/Contents/MacOS/OpenLauncher"
+VER="$(cat "$SRC/VERSION" 2>/dev/null || echo 0.0.0)"
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>OpenLauncher</string>
+  <key>CFBundleDisplayName</key><string>OpenLauncher</string>
+  <key>CFBundleIdentifier</key><string>nu.opencafdmap.openlauncher</string>
+  <key>CFBundleExecutable</key><string>OpenLauncher</string>
+  <key>CFBundleIconFile</key><string>OpenLauncher</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${VER#v}</string>
+  <key>CFBundleVersion</key><string>$(cat "$R/app/.app_build")</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+PLIST
+codesign --force --deep -s - "$APP" 2>/dev/null || echo "(ad-hoc signing skipped)"
+echo "Done: $APP"

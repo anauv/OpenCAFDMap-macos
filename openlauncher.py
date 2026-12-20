@@ -24,8 +24,14 @@ import appicon  # noqa: E402
 import ui_theme as ui  # noqa: E402
 
 FIELDS = [  # key, label, kind, help
-    ("esys_dir", "E-Sys folder", "dir", "contains E-Sys.bat, jre\\ and lib\\"),
-    ("psdzdata_dir", "psdzdata folder", "dir", "empty = the one E-Sys is set up with"),
+    ("esys_dir", "E-Sys folder", "dir", "contains E-Sys.bat, jre\\ and lib\\" if os.name == "nt" else
+     "your Windows E-Sys folder (contains E-Sys.bat and lib/); its Windows jre/ isn't used"),
+] + ([] if os.name == "nt" else [
+    ("esys_data_dir", "E-Sys data folder", "dir",
+     "E-Sys's Path.Home on this Mac (CAF, FA, SVT, ...); Esys.properties still has Windows paths"),
+]) + [
+    ("psdzdata_dir", "psdzdata folder", "dir", "empty = the one E-Sys is set up with" if os.name == "nt" else
+     "the psdzdata folder on this Mac"),
     ("series", "Main series", "series",
      "Your car's main series (F030 for an F82). Value labels and their option codes are worked out for it; names "
      "don't depend on it. Not the E-Sys target: see the lookup below"),
@@ -278,7 +284,7 @@ class OpenLauncher(tk.Tk):
         for text, cmd in (("Workspace", lambda: self.open_dir(config.paths().workspace)),
                           ("Names", lambda: self.open_dir(config.NAMES)),
                           ("Logs", lambda: self.open_dir(config.paths().logs)),
-                          ("Desktop shortcut", self.make_shortcut)):
+                          ("Desktop shortcut", self.make_shortcut))[:4 if os.name == "nt" else 3]:
             ttk.Button(fo, text=text, style="Ghost.TButton", command=cmd).pack(side="left", padx=(0, 6))
         # latest log line, shortened to the space left of the folder buttons (full text: Activity page)
         self.last_line = tk.StringVar(value="Ready.")
@@ -989,14 +995,21 @@ class OpenLauncher(tk.Tk):
 
     def open_dir(self, path):
         os.makedirs(path, exist_ok=True)
-        os.startfile(path)
+        config.open_path(path)
 
 
 def esys_ready(cfg):
-    return os.path.exists(os.path.join(cfg.get("esys_dir") or "", "jre", "bin", "java.exe"))
+    d = cfg.get("esys_dir") or ""
+    return bool(d) and os.path.isfile(os.path.join(d, "lib", "esysGui.jar")) and not esys.jre_problem(d)
 
 
 def esys_running():
+    if os.name != "nt":   # E-Sys = a java process with E-Sys's main class or our bootstrap.js
+        try:
+            r = subprocess.run(["pgrep", "-f", "com.bmw.esys.gui|esys/bootstrap.js"], capture_output=True, timeout=10)
+            return r.returncode == 0
+        except Exception:  # noqa: BLE001
+            return False
     try:
         out = subprocess.run(["tasklist", "/V", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq javaw.exe"],
                              capture_output=True, text=True, creationflags=esys.NO_WINDOW, timeout=15).stdout

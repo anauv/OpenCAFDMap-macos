@@ -30,6 +30,9 @@ MAIN_CLASS = "com.bmw.esys.gui.control.Framework"
 CP_DIRS = ["3rd-party", "PsdZ", "UUID", "environment", "estcm", "", "fs", "odxchecker",
            os.path.join("odxchecker", "odx201", "lib"), "xml"]
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+IS_WIN = os.name == "nt"
+CP_SEP = ";" if IS_WIN else ":"   # Java's classpath separator on this OS
+JAVA_MIN = 11              # macOS/Linux: E-Sys's jre\ is a Windows JRE; a native JRE 11-14 with JavaFX is used instead
 # decrypt.js finished, but some files could not be decrypted (listed as ERR in its log; the next run retries them):
 # keep what was decrypted instead of failing the whole step.
 DECRYPT_SOME_FAILED = 3
@@ -37,13 +40,103 @@ NASHORN_LAST = 14          # Java's JavaScript runner (Nashorn) was removed in J
 TESTED_ESYS = ("25.",)     # E-Sys versions the in-E-Sys tools were tested on (others: Cheat Sheet Apply needs "Try anyway")
 
 
+# ------------------------------------------------------------------ Java runtime (Windows: E-Sys's own jre\)
+def _jre_home(p):
+    """A JDK/JRE folder as given (also a macOS .jdk bundle or its Contents/Home) -> the folder with bin/java."""
+    if not p:
+        return ""
+    for c in (p, os.path.join(p, "Contents", "Home")):
+        if os.path.exists(os.path.join(c, "bin", "java.exe" if IS_WIN else "java")):
+            return c
+    return ""
+
+
+def _mac_java_homes():
+    """JREs/JDKs 11-14 macOS knows about (/usr/libexec/java_home), newest first."""
+    if sys.platform != "darwin":
+        return []
+    try:
+        out = subprocess.run(["/usr/libexec/java_home", "-V"], capture_output=True, text=True, timeout=10).stderr
+    except (OSError, subprocess.SubprocessError):
+        return []
+    homes = []
+    for line in out.splitlines():
+        m = re.match(r'\s*(\d+)[^\s]*\s.*?(/\S.*)$', line)
+        if m and JAVA_MIN <= int(m.group(1)) <= NASHORN_LAST:
+            homes.append(m.group(2).strip())
+    return homes
+
+
+def jre_dir(esys_dir):
+    """The Java runtime E-Sys is started with.
+
+    Windows: E-Sys's own jre/. macOS/Linux: E-Sys only ships a Windows JRE, so a native Java 11-14 with JavaFX
+    (and Nashorn, which Java 11-14 still have) is used, first found of: java_home in config.json, runtime/jre
+    in the OpenLauncher folder, jre-macos/ in the E-Sys folder, /usr/libexec/java_home."""
+    if IS_WIN:
+        return os.path.join(esys_dir, "jre")
+    cands = [config.load().get("java_home") or "", os.environ.get("OCM_JAVA_HOME", ""),
+             os.path.join(config.ROOT, "runtime", "jre"),
+             os.path.join(esys_dir, "jre-macos"), os.path.join(esys_dir, "jre-linux")] + _mac_java_homes()
+    for c in cands:
+        h = _jre_home(c)
+        if h:
+            return h
+    return ""
+
+
+def java_exe(esys_dir, gui=False):
+    """java (or javaw.exe for E-Sys's window on Windows) of jre_dir(); '' if there is none."""
+    jre = jre_dir(esys_dir)
+    if not jre:
+        return ""
+    return os.path.join(jre, "bin", ("javaw.exe" if gui else "java.exe") if IS_WIN else "java")
+
+
+def jre_problem(esys_dir):
+    """Why E-Sys can't be started with jre_dir() ('' when it can)."""
+    exe = java_exe(esys_dir)
+    if not exe or not os.path.exists(exe):
+        if IS_WIN:
+            return f"missing {os.path.join(esys_dir, 'jre', 'bin', 'java.exe')}"
+        return ("no Java 11-14 with JavaFX found for this Mac (E-Sys's own jre\\ is for Windows). Run "
+                "OpenLauncher.app (it has Java 11 with JavaFX inside), or set java_home in config.json")
+    if not IS_WIN:
+        j = java_major(esys_dir)
+        if j and not (JAVA_MIN <= j <= NASHORN_LAST):
+            return f"{jre_dir(esys_dir)} is Java {j}; E-Sys via OpenLauncher needs Java {JAVA_MIN}-{NASHORN_LAST}"
+        try:
+            mods = open(os.path.join(jre_dir(esys_dir), "release"), encoding="latin-1").read()
+            if "MODULES=" in mods and needs_javafx(esys_dir) and "javafx.swing" not in mods:
+                return (f"{jre_dir(esys_dir)} has no JavaFX, which this E-Sys needs: use a JRE with JavaFX "
+                        "(OpenLauncher.app has Azul Zulu 11 FX inside)")
+        except OSError:
+            pass
+    return ""
+
+
+@functools.lru_cache(maxsize=None)
+def needs_javafx(esys_dir):
+    """E-Sys whose own JRE bundles JavaFX (E-Sys 3.x/22.x+ on Java 11) uses it."""
+    jre = os.path.join(esys_dir, "jre")
+    if os.path.exists(os.path.join(jre, "lib", "javafx.properties")):
+        return True
+    try:
+        return "javafx" in open(os.path.join(jre, "release"), encoding="latin-1").read()
+    except OSError:
+        return False
+
+
 def check_esys(cfg):
     d = cfg.get("esys_dir") or ""
-    need = [os.path.join(d, "jre", "bin", "java.exe"), os.path.join(d, "lib", "esysGui.jar")]
+    need = [os.path.join(d, "lib", "esysGui.jar")]
     missing = [p for p in need if not os.path.exists(p)]
     if not d or missing:
         raise SystemExit(f"E-Sys not found in '{d}' (missing {', '.join(missing) or 'folder'}). "
                          "Set the E-Sys folder in OpenLauncher.")
+    bad = jre_problem(d)
+    if bad:
+        raise SystemExit(f"E-Sys in '{d}' can't be started: {bad}.")
     return d
 
 
@@ -53,14 +146,16 @@ def builtin_classpath(esys_dir):
 
 
 def classpath(esys_dir):
-    return ";".join(launch_spec(esys_dir)["classpath"])
+    return CP_SEP.join(launch_spec(esys_dir)["classpath"])
 
 
 # ------------------------------------------------------------------ versions
 @functools.lru_cache(maxsize=None)
 def java_major(esys_dir):
-    """Major version of E-Sys's bundled JRE (8, 11, ...), or 0 if unknown."""
-    jre = os.path.join(esys_dir, "jre")
+    """Major version of the JRE E-Sys is started with (8, 11, ...), or 0 if unknown."""
+    jre = jre_dir(esys_dir)
+    if not jre:
+        return 0
     try:
         m = re.search(r'JAVA_VERSION="([^"]+)"', open(os.path.join(jre, "release"), encoding="latin-1").read())
         if m:
@@ -70,7 +165,7 @@ def java_major(esys_dir):
     if os.path.exists(os.path.join(jre, "lib", "rt.jar")):
         return 8                                   # only Java 8 and older ship rt.jar
     try:
-        pr = subprocess.run([os.path.join(jre, "bin", "java.exe"), "-version"], capture_output=True, text=True,
+        pr = subprocess.run([java_exe(esys_dir), "-version"], capture_output=True, text=True,
                             errors="replace", creationflags=NO_WINDOW, stdin=subprocess.DEVNULL, timeout=30,
                             env=env_for(esys_dir))
         m = re.search(r'version "([^"]+)"', pr.stderr or "")
@@ -125,6 +220,11 @@ def _expand(s, env, esys_dir):
     return _VAR.sub(lambda m: env.get(m.group(1).split(":", 1)[0].upper(), ""), s)
 
 
+def _native(p):
+    """A path from E-Sys.bat (backslashes) as this OS writes it."""
+    return p if IS_WIN else p.replace("\\", "/")
+
+
 def parse_bat(esys_dir):
     """Read the launch recipe from E-Sys's own E-Sys.bat: classpath, working folder, VM options, main class.
 
@@ -158,7 +258,7 @@ def parse_bat(esys_dir):
             continue
         m = re.match(r"cd\s+(?:/d\s+)?(.+)$", line, re.I)
         if m:
-            cwd = os.path.normpath(_expand(m.group(1).strip('"'), env, esys_dir))
+            cwd = os.path.normpath(_native(_expand(m.group(1).strip('"'), env, esys_dir)))
             continue
         if re.search(r'(^|\s|")javaw(\.exe)?"?(\s|$)', low):
             toks = shlex.split(_expand(line, env, esys_dir).replace("\\", "/"), posix=True)
@@ -174,7 +274,7 @@ def parse_bat(esys_dir):
                 if t.startswith("-splash:"):
                     pass                            # we show our own splash
                 elif t.startswith(KEEP_PREFIXES):
-                    opts.append(t.replace("/", "\\"))
+                    opts.append(t.replace("/", "\\") if IS_WIN else _mac_opt(t, esys_dir))
                 elif t.startswith("-"):
                     dropped.append(t)
                 else:
@@ -183,7 +283,7 @@ def parse_bat(esys_dir):
                 k += 1
             if cp is None:
                 cp = env.get("CLASSPATH", "").split(";")
-            cp = [os.path.normpath(c) for c in cp if c.strip()]
+            cp = [os.path.normpath(_native(c)) for c in cp if c.strip()]
             if not main or not cp:
                 return None
             return {"source": "E-Sys.bat", "classpath": cp, "cwd": cwd, "vm_options": opts, "main": main,
@@ -191,9 +291,20 @@ def parse_bat(esys_dir):
     return None
 
 
+def _mac_opt(opt, esys_dir):
+    """macOS/Linux: a -D option from E-Sys.bat that points into E-Sys's Windows jre/ points into the JRE used."""
+    win_jre = os.path.join(esys_dir, "jre")
+    jre = jre_dir(esys_dir)
+    if jre and win_jre in opt:
+        alt = opt.replace(win_jre, jre)
+        if os.path.exists(alt.split("=", 1)[-1]):
+            return alt
+    return opt
+
+
 def builtin_spec(esys_dir):
     props = config.esys_properties({"esys_dir": esys_dir})
-    cacerts = os.path.join(esys_dir, "jre", "lib", "security", "cacerts")
+    cacerts = os.path.join(jre_dir(esys_dir) or os.path.join(esys_dir, "jre"), "lib", "security", "cacerts")
     opts = ["-Xmx1024m", "-XX:ThreadStackSize=1024", "-Dcom.sun.management.jmxremote", "-XX:+UseG1GC",
             f"-Djavax.net.ssl.trustStore={cacerts}", "-Djavax.net.ssl.trustStoreType=jks",
             "-Dcom.sun.security.enableAIAcaIssuers=true",
@@ -217,10 +328,10 @@ def launch_spec(esys_dir):
 
 def env_for(esys_dir):
     env = dict(os.environ)
-    jre = os.path.join(esys_dir, "jre")
+    jre = jre_dir(esys_dir)
     env["JAVA_HOME"] = jre
-    env["PATH"] = os.pathsep.join([os.path.join(jre, "bin"), env.get("PATH", ""), r"C:\EDIABAS\Bin",
-                                   r"C:\EC-Apps\EDIABAS\Bin"])
+    extra = [r"C:\EDIABAS\Bin", r"C:\EC-Apps\EDIABAS\Bin"] if IS_WIN else []
+    env["PATH"] = os.pathsep.join([os.path.join(jre, "bin"), env.get("PATH", "")] + extra)
     for k in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"):
         env.pop(k, None)  # start from a clean JVM: nobody else's agents in our process
     return env
@@ -229,6 +340,8 @@ def env_for(esys_dir):
 def pythonw():
     """Python without a console window, for the agent's on-demand definition builds."""
     exe = sys.executable
+    if not IS_WIN:
+        return exe
     w = os.path.join(os.path.dirname(exe), "pythonw.exe")
     return w if os.path.exists(w) else exe
 
@@ -288,9 +401,16 @@ def splash_image():
 def launch_clean(cfg=None):
     """Clean boot (troubleshooting): run the E-Sys folder's own E-Sys.bat exactly as it is - none of OpenLauncher's
     launch changes, no agent, the normal environment. Returns the process of the .bat (E-Sys.bat starts javaw itself
-    and exits), so OpenLauncher can't watch E-Sys's startup in this mode."""
+    and exits), so OpenLauncher can't watch E-Sys's startup in this mode.
+    macOS/Linux (no cmd.exe): E-Sys.bat's recipe (classpath, VM options, main class) run directly, without the agent."""
     cfg = cfg or config.load()
     d = check_esys(cfg)
+    if not IS_WIN:
+        spec = launch_spec(d)
+        cmd = [java_exe(d, gui=True)] + spec["vm_options"] + mac_vm_options() + [
+            "-cp", CP_SEP.join(spec["classpath"]), "-splash:../splash.gif", spec["main"]]
+        return subprocess.Popen(cmd, cwd=spec["cwd"], env=env_for(d), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     bat = os.path.join(d, "E-Sys.bat")
     if not os.path.exists(bat):
         raise SystemExit(f"Clean boot needs {bat}, which doesn't exist in this E-Sys folder.")
@@ -337,6 +457,30 @@ def esys_language_value(text):
     return ""
 
 
+def mac_vm_options():
+    """macOS: E-Sys's name in the Dock and menu bar instead of 'java'."""
+    if sys.platform != "darwin":
+        return []
+    return ["-Xdock:name=E-Sys", "-Dapple.awt.application.name=E-Sys"]
+
+
+def native_home_overrides(cfg):
+    """macOS/Linux: E-Sys's Esys.properties usually still has Windows paths (C:\\Data). E-Sys started by OpenLauncher
+    gets Path.Home / Path.PsdzHome from Settings instead (in memory, esys/bootstrap.js; the file isn't changed)."""
+    if IS_WIN:
+        return {}
+    out = {}
+    home = config.esys_home(cfg)
+    if home:
+        out["Path.Home"] = home
+    psdz = config.psdzdata_dir(cfg)
+    if psdz and os.path.basename(os.path.normpath(psdz)).lower() == "psdzdata":
+        out["Path.PsdzHome"] = os.path.dirname(os.path.normpath(psdz))
+    elif home:
+        out["Path.PsdzHome"] = home
+    return out
+
+
 def vm_options(cfg, spec):
     """E-Sys's VM options (from its E-Sys.bat), with OpenLauncher's UI-scale override when one is set."""
     opts = list(spec["vm_options"])
@@ -356,8 +500,8 @@ def launch_command(cfg, spec=None):
     # no build needed: CAFDs without a definition file get one on demand (ocm/runtime_defs.py)
     os.makedirs(p.generated, exist_ok=True)
     os.makedirs(p.logs, exist_ok=True)
-    javaw = os.path.join(d, "jre", "bin", "javaw.exe")
-    home = config.esys_properties(cfg).get("Path.Home", "")
+    javaw = java_exe(d, gui=True)
+    home = config.esys_home(cfg)
     props = [
         "-Docm.launcher=1",                                   # the only switch that enables our code
         f"-Docm.defs={p.generated}",
@@ -376,11 +520,12 @@ def launch_command(cfg, spec=None):
         f"-Docm.testedEsys={','.join(TESTED_ESYS)}",
         f"-Docm.tryUntested={'1' if cfg.get('try_untested_esys') else '0'}",
         f"-Docm.esysLanguage={esys_language_value(cfg.get('esys_language'))}",  # E-Sys's language, "" = its own  # Cheat Sheet Apply on untested versions
-    ] + nashorn_options(d)
+    ] + nashorn_options(d) + mac_vm_options() + [
+        f"-Docm.esys.{k}={v}" for k, v in native_home_overrides(cfg).items()]    # bootstrap.js, macOS/Linux only
     if option(cfg, "launch_labels") and option(cfg, "launch_on_demand"):   # CAFDs without a definition get one on demand
         props.append(f"-Docm.runtime={os.path.join(p.workspace, 'runtime_cafd', cfg['series'])}")
     return [javaw] + vm_options(cfg, spec) + props + [
-        "-cp", ";".join(spec["classpath"]), f"-splash:{splash_image()}",
+        "-cp", CP_SEP.join(spec["classpath"]), f"-splash:{splash_image()}",
         "jdk.nashorn.tools.Shell", os.path.join(config.ESYS_SCRIPTS, "bootstrap.js")]
 
 
@@ -411,7 +556,8 @@ def launch(cfg=None):
                 if ui_scale_value(cfg.get("esys_ui_scale")) else "")
              + (f"# E-Sys language set in OpenLauncher: {esys_language_label(cfg.get('esys_language'))}\n"
                 if esys_language_value(cfg.get("esys_language")) else "")
-             + f"# command: {subprocess.list2cmdline(cmd)}\n\n")
+             + f"# Java: {jre_dir(d)}\n"
+             + f"# command: {subprocess.list2cmdline(cmd) if IS_WIN else shlex.join(cmd)}\n\n")
     lf.flush()
     try:
         return subprocess.Popen(cmd, cwd=spec["cwd"], env=env_for(d), creationflags=NO_WINDOW,
@@ -437,9 +583,10 @@ def run_script(script, args, cfg=None, log=None, on_line=None):
     d = check_esys(cfg)
     check_java(d)
     spec = launch_spec(d)
-    java = os.path.join(d, "jre", "bin", "java.exe")
+    java = java_exe(d)
     dopts = [o for o in spec["vm_options"] if o.startswith("-D")]   # e.g. java.endorsed.dirs on E-Sys 3.x
-    cmd = [java, "-Xmx2048m"] + dopts + nashorn_options(d) + ["-cp", ";".join(spec["classpath"]),
+    cmd = [java, "-Xmx2048m", "-Djava.awt.headless=true"] + dopts + nashorn_options(d) + [
+        f"-Docm.esys.{k}={v}" for k, v in native_home_overrides(cfg).items()] + ["-cp", CP_SEP.join(spec["classpath"]),
                                                                "jdk.nashorn.tools.Shell", script, "--"] + [str(a) for a in args]
     lf = open(log, "a", encoding="utf-8") if log else None
     pr = subprocess.Popen(cmd, cwd=spec["cwd"], env=env_for(d), creationflags=NO_WINDOW,

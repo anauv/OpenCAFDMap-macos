@@ -30,6 +30,23 @@
     } catch (e) {}
   }
 
+  // macOS/Linux: E-Sys's config\Esys.properties has Windows paths (C:\Data). OpenLauncher passes the data folders from
+  // its Settings as -Docm.esys.Path.Home / -Docm.esys.Path.PsdzHome; they go into E-Sys's settings in memory only,
+  // without a change event, so nothing saves them to Esys.properties.
+  var ESYS_KEYS = ["Path.Home", "Path.PsdzHome"];
+  for (var k = 0; k < ESYS_KEYS.length; k++) {
+    var v = System.getProperty("ocm.esys." + ESYS_KEYS[k]);
+    if (!v) continue;
+    try {
+      var PMh = Java.type("com.bmw.esys.commons.PropertyManager");
+      PMh.getProperty(ESYS_KEYS[k]);                    // loads Esys.properties first
+      var fh = PMh.class.getDeclaredField("esysPropertiesApp");
+      fh.setAccessible(true);
+      fh.get(null).setProperty(ESYS_KEYS[k], String(v));
+      note("E-Sys " + ESYS_KEYS[k] + " for this start: " + v);
+    } catch (e) { note("E-Sys " + ESYS_KEYS[k] + ": couldn't set " + v + ": " + e); }
+  }
+
   // OpenLauncher > Settings > E-Sys language (ocm.esysLanguage = en or de). E-Sys picks its language once while it
   // starts, from language= in config\Esys.properties (LocaleUtils.initLanguage). It's set in E-Sys's settings in
   // memory for that start-up, and E-Sys's own value goes back once its window is up, so E-Sys's Options dialog shows

@@ -79,7 +79,7 @@ class App(tk.Tk):
             ttk.Button(top, text="Refresh", command=self.refresh_backups),
             ttk.Button(top, text="Diff 2 selected backups", command=self.diff_selected),
             ttk.Button(top, text="Check originals", command=self.check_originals),
-            ttk.Button(top, text="Open out folder", command=lambda: os.startfile(bt.OUT)),
+            ttk.Button(top, text="Open out folder", command=lambda: config.open_path(bt.OUT)),
             ttk.Button(top, text="Import new backups from source folder", command=self.import_new)]
         for i, b in enumerate(self.top_buttons):
             b.pack(side="left", padx=4 if i % 2 else 0)
