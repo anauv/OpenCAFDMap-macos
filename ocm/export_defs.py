@@ -120,8 +120,13 @@ def export_one(con, cpk, cid, ver, ecu, out_dir, fp):
 
 
 def backup_versions(folders):
-    """(cafd_id, version) of every CAFD listed in BimmerCode backups (your car's actual versions)."""
-    from bc_tool import backup_files, open_backup
+    """(cafd_id, version) of every CAFD listed in BimmerCode backups. The macOS OpenLauncher has no BimmerCode
+    support, so there are none."""
+    return set()
+
+
+def _unused_backup_versions(folders):
+    from bc_tool import backup_files, open_backup  # noqa: F401 - removed in the macOS port
     out = set()
     for d in folders:
         for p in backup_files(d) if d and os.path.isdir(d) else []:

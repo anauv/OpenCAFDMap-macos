@@ -29,6 +29,11 @@ DEFAULTS = {
     # Launch options (OpenLauncher > Launch options): what E-Sys gets when started by OpenLauncher
     "launch_labels": True, "launch_on_demand": True, "launch_tools": True, "launch_backup": True,
     "launch_mac_dialogs": True,    # Finder open/save panels instead of E-Sys's Swing file chooser (esys/macos.js)
+    "launch_mac_menubar": True,    # E-Sys's menus in the Mac menu bar at the top of the screen
+    "esys_installs": [],           # E-Sys folders in the list (imported copies in OpenLauncher/E-Sys are found anyway)
+    "esys_hidden": [],             # removed from the list (not found by itself again)
+    "psdz_dirs": [],               # psdzdata folders in the list
+    "psdz_hidden": [],
     "launch_clean": False,         # True: start E-Sys.bat exactly as it is (troubleshooting), no OpenLauncher features
     "export_all_versions": False,  # False: newest 3 versions per CAFD + versions found in your BimmerCode backups
     "cheat_sheets_dir": "",      # optional: folder of FDL cheat-sheet XMLs to import (kept local, never committed)

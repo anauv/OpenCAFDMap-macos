@@ -61,6 +61,18 @@ PSUM="$(printf "%s\n" "$PSUMS" | grep -F " $PNAME" | awk 'NR==1{print $1}')"
 PTAR="$CACHE/$PNAME"
 fetch "$PURL" "$PTAR" "$PSUM"
 
+echo "Looking up 7-Zip for macOS (7zz, LGPL)..."
+SREL="$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/ip7z/7zip/releases/latest)" \
+  || { echo "GitHub API request for 7-Zip failed"; exit 1; }
+read -r SURL SSUM <<<"$(printf "%s\n" "$SREL" | /usr/bin/python3 -c "
+import json, re, sys
+for a in json.load(sys.stdin)['assets']:
+    if re.match(r'7z\d+-mac\.tar\.xz$', a['name']):
+        print(a['browser_download_url'], (a.get('digest') or '').replace('sha256:', '') or '-'); break")"
+[ -n "$SURL" ] || { echo "no 7-Zip macOS asset found"; exit 1; }
+STAR="$CACHE/$(basename "$SURL")"
+if [ "$SSUM" = "-" ]; then curl -fsSL "$SURL" -o "$STAR"; else fetch "$SURL" "$STAR" "$SSUM"; fi
+
 # --- assemble
 APP="$OUT/OpenLauncher.app"
 echo "Building $APP"
@@ -74,6 +86,8 @@ JHOME="$CACHE/$ZDIR"; [ -d "$JHOME/zulu-11.jre/Contents/Home" ] && JHOME="$JHOME
 cp -R "$JHOME/" "$R/jre/"
 rm -rf "$CACHE/$ZDIR"
 tar -xzf "$PTAR" -C "$R"          # -> $R/python
+mkdir -p "$R/tools/7zip" && tar -xJf "$STAR" -C "$R/tools/7zip" && chmod +x "$R/tools/7zip/7zz"
+"$R/tools/7zip/7zz" i | head -3
 "$R/jre/bin/java" -version 2>&1 | head -1
 "$R/python/bin/python3" -c "import tkinter, sqlite3, ssl; print('python', tkinter.TkVersion)"
 

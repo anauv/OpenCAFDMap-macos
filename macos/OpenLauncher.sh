@@ -16,6 +16,7 @@ if [ ! -f "$APPDIR/openlauncher.py" ] || ! cmp -s "$R/app/.app_build" "$APPDIR/.
   rsync -a --exclude workspace --exclude config.json "${KEEP[@]}" "$R/app/" "$APPDIR/"
 fi
 export OCM_JAVA_HOME="$R/jre"
+export OCM_7ZZ="$R/tools/7zip/7zz"       # unpacks E-Sys archives and Windows installers (Import...)
 export PYTHONDONTWRITEBYTECODE=1
 cd "$APPDIR"
 exec "$R/python/bin/python3" "$APPDIR/openlauncher.py" "$@" >>"$HOME_DIR/openlauncher.log" 2>&1

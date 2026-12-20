@@ -7,7 +7,8 @@ F- and G-chassis CAFDs that current psdzdata ships as a tree of dots.
 > **Unofficial macOS port.** This project is based on [Open CAFD Map / OpenLauncher](https://github.com/shamair28/OpenCAFDMap)
 > by shamair28 and the Open CAFD Map contributors (MIT). It is a separate project, maintained separately, and not
 > affiliated with or supported by the original project. The names and definitions it uses come from the Open CAFD
-> Map community. Not affiliated with BMW. Coding a car is at your own risk.
+> Map community. **Not affiliated with or endorsed by BMW AG.** BMW and E-Sys are trademarks of BMW AG. Coding a
+> car is at your own risk.
 
 > **Status: early version.** The launch recipe is checked against E-Sys 22.06; starting E-Sys on a Mac and
 > coding a car with it still need testing. Reports are welcome in [Issues](https://github.com/anauv/OpenCAFDMap-macos/issues).
@@ -18,7 +19,8 @@ F- and G-chassis CAFDs that current psdzdata ships as a tree of dots.
 
 | Part | What for |
 |---|---|
-| OpenLauncher | Settings, starting E-Sys, Build definitions, BimmerCode Backup Editor, updates |
+| OpenLauncher | Your E-Sys versions and psdzdata folders, importing E-Sys, cheat codes, starting E-Sys, updates |
+| **7-Zip** ([7zz](https://github.com/ip7z/7zip), open source, LGPL) | Unpacks E-Sys archives and Windows installers when you import them |
 | **Java 11 with JavaFX** ([Azul Zulu](https://www.azul.com/downloads/), open source, GPLv2 + Classpath Exception) | E-Sys is a Java program. Its own `jre` folder only runs on Windows; this one runs E-Sys natively on Apple silicon |
 | **Python with tkinter** ([python-build-standalone](https://github.com/astral-sh/python-build-standalone), open source) | OpenLauncher itself |
 | Open CAFD Map names and definitions | Community names, BMW's untrimmed names, value labels from BMW's coding rules |
@@ -54,21 +56,25 @@ macos/build_app.sh
 
 ## Quick start
 
-1. Open **OpenLauncher** and go to **Settings**:
-   - **E-Sys folder**: your E-Sys folder from Windows. Found automatically in your home folder, Applications,
-     Documents or Downloads.
-   - **E-Sys data folder**: E-Sys's data folder on this Mac (where `CAF`, `FA`, `SVT` go); empty =
-     `~/Documents/E-Sys Data`. E-Sys's `config/Esys.properties` still has Windows paths such as `C:\Data`; E-Sys
-     started from OpenLauncher uses this folder instead. The file itself isn't changed.
-   - **psdzdata folder**: the `psdzdata` folder on this Mac.
-   - **Main series** of your car (`F030` for an F82, `G020` for a G20). The **chassis lookup** shows the E-Sys
-     connection target to pick when connecting (`F020` for an F82, `S18A` for a G20).
-2. Press **Save settings**, then **Start E-Sys with Open CAFD Map**.
-3. Connect in E-Sys over ENET and open a CAFD. Names show straight away; a CAFD opened for the first time gets
+OpenLauncher has three pages: **E-Sys**, **Cheat codes** and **Settings**.
+
+1. **E-Sys** lists your E-Sys versions. **Import…** adds one from a folder copied from Windows, an archive
+   (`.zip`, `.7z`, `.rar`) or the Windows installer (`.exe`). Folders stay where they are; archives and installers
+   are unpacked into `~/Library/Application Support/OpenLauncher/E-Sys`. An E-Sys in your home folder, Applications,
+   Documents or Downloads is found by itself.
+2. Under it, **psdzdata** lists your psdzdata folders (**Add…**). For each one OpenLauncher reads how new the data
+   is (the newest I-step in `mainseries`) and recommends an E-Sys for it: one released in the data's year or the
+   year before. In the E-Sys list you see how each version fits: **Recommended**, **Usually works** or **Too old**.
+   E-Sys's release date comes from its version (22.06 = June 2022) or, for 3.x, from the date inside `esysGui.jar`.
+3. Pick an E-Sys and a psdzdata with the radio buttons and press **Launch E-Sys**. Right-click a row for
+   **Show in Finder** and **Remove**.
+4. Connect in E-Sys over ENET and open a CAFD. Names show straight away; a CAFD opened for the first time gets
    its full definition built in the background within seconds.
 
-Optional settings: **BimmerCode backups** folder, **Reference vehicle** (shorter labels), **Cheat sheets** folder
-(kept local), **ISTA DiagDocDb** (option titles), **E-Sys UI scale** and **E-Sys language**.
+**Cheat codes** searches the community cheat sheets (filter by ECU) and shows which values each code sets;
+**Copy values** puts them on the clipboard. **Settings** has E-Sys's data folder (where `CAF`, `FA`, `SVT` go;
+default `~/Documents/E-Sys Data`, as `config/Esys.properties` still has Windows paths), five switches for E-Sys
+(labels, Finder file dialogs, menu bar at the top, FA/SVT backup, English) and updates.
 
 ## Names in E-Sys
 
@@ -91,7 +97,7 @@ Your own names go in `my_names.tsv` in the workspace; press **Apply names** and 
   reports the press as a right click. `esys/macos.js` marks the release too, so E-Sys's menus (CAFD, ECU trees)
   work with a right click, a two-finger click or Control-click.
 - Finder file dialogs: when E-Sys opens or saves a file, macOS's own open/save panel is shown instead of E-Sys's
-  Windows-style file chooser (Launch options > **Finder file dialogs**, on by default).
+  Windows-style file chooser (Settings > **Finder file dialogs**, on by default).
 - A Mac-like E-Sys: its menus in the menu bar at the top of the screen, its own icon and name in the Dock, and the
   title bar following light/dark mode.
 - **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started
@@ -109,13 +115,8 @@ so replacing the app keeps them.
 - **Definition updates** download the newest shared names and definitions from the
   [Open CAFD Map](https://github.com/shamair28/OpenCAFDMap) repository, check every file against its published
   SHA-256 and re-apply names. No new app needed.
-- **Launcher updates**: OpenLauncher tells you when a new version of this app is out. **Update launcher** opens
+- **Launcher updates**: OpenLauncher tells you when a new version of this app is out. **Download** (Settings > Updates) opens
   its download page; replace OpenLauncher.app with the new one.
-
-## BimmerCode Backup Editor
-
-Edit parameters inside BimmerCode backups (iOS `.cod` and Android `.dat`) and write them out as new backups to
-restore from the phone. See [docs/BC_EDITOR.md](docs/BC_EDITOR.md).
 
 ## Without the app
 

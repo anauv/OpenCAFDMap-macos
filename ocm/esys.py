@@ -380,8 +380,9 @@ def options_off(cfg):
 
 
 def splash_image():
-    """OpenLauncher's animated splash (assets/openlauncher.gif); E-Sys's own splash.gif if it's missing."""
-    own = os.path.join(config.ROOT, "assets", "openlauncher.gif")
+    """OpenLauncher's quiet start screen (assets/openlauncher-splash.png, @2x for Retina); E-Sys's own splash.gif
+    if it's missing. E-Sys draws its progress bar and status text on it."""
+    own = os.path.join(config.ROOT, "assets", "openlauncher-splash.png")
     return own if os.path.exists(own) else "../splash.gif"
 
 
@@ -391,7 +392,7 @@ def launch_clean(cfg=None):
     cfg = cfg or config.load()
     d = check_esys(cfg)
     spec = launch_spec(d)
-    cmd = [java_exe(d, gui=True)] + spec["vm_options"] + mac_vm_options(dock_icon(cfg)) + [
+    cmd = [java_exe(d, gui=True)] + spec["vm_options"] + mac_vm_options(dock_icon(cfg), option(cfg, 'launch_mac_menubar')) + [
         "-cp", CP_SEP.join(spec["classpath"]), "-splash:../splash.gif", spec["main"]]
     return subprocess.Popen(cmd, cwd=spec["cwd"], env=env_for(d), stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -436,11 +437,11 @@ def esys_language_value(text):
     return ""
 
 
-def mac_vm_options(icon=None):
+def mac_vm_options(icon=None, menubar=True):
     """A Mac-like E-Sys: its name (and icon) in the Dock, its menus in the menu bar at the top of the screen, and the
     window title bar following macOS's light/dark appearance."""
-    opts = ["-Xdock:name=E-Sys", "-Dapple.awt.application.name=E-Sys", "-Dapple.laf.useScreenMenuBar=true",
-            "-Dapple.awt.application.appearance=system"]
+    opts = ["-Xdock:name=E-Sys", "-Dapple.awt.application.name=E-Sys",
+            f"-Dapple.laf.useScreenMenuBar={'true' if menubar else 'false'}", "-Dapple.awt.application.appearance=system"]
     if icon:
         opts.append(f"-Xdock:icon={icon}")
     return opts
@@ -526,7 +527,7 @@ def launch_command(cfg, spec=None):
         f"-Docm.tryUntested={'1' if cfg.get('try_untested_esys') else '0'}",
         f"-Docm.mac.nativeDialogs={int(option(cfg, 'launch_mac_dialogs'))}",   # esys/macos.js
         f"-Docm.esysLanguage={esys_language_value(cfg.get('esys_language'))}",  # E-Sys's language, "" = its own  # Cheat Sheet Apply on untested versions
-    ] + nashorn_options(d) + mac_vm_options(dock_icon(cfg)) + [
+    ] + nashorn_options(d) + mac_vm_options(dock_icon(cfg), option(cfg, 'launch_mac_menubar')) + [
         f"-Docm.esys.{k}={v}" for k, v in native_home_overrides(cfg).items()]    # bootstrap.js
     if option(cfg, "launch_labels") and option(cfg, "launch_on_demand"):   # CAFDs without a definition get one on demand
         props.append(f"-Docm.runtime={os.path.join(p.workspace, 'runtime_cafd', cfg['series'])}")
