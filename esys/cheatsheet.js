@@ -254,7 +254,8 @@
     var ctl = h.cls("com.bmw.esys.gui.control.EsysController");
     var inst = h.field(null, ctl, "instance").get(null);
     var mc = inst.getCachedModules().get("FDLEditor");
-    return mc ? mc.getFDLController() : null;
+    if (!mc) return null;
+    return typeof mc.getFDLController === "function" ? mc.getFDLController() : mc;   // 25.x wraps it, 22.x doesn't
   }
 
   function goTo(tree, node) {
@@ -616,5 +617,41 @@
     }
   }
 
-  return { open: open, tick: tick, view: function () { return split; } };   // view: for the section's selection mark
+  // ------------------------------------------------------------------ for the OpenLauncher app (esys/engine/fdl.js)
+  // The same checks and the same Apply as the pane, for the NCD open in E-Sys's FDL editor.
+  function stepInfo(r) {
+    return { fname: r.fname, status: r.status, current: String(r.current || ""), target: String(r.target || ""),
+             comment: r.step.comment ? String(r.step.comment) : "", addr: r.step.addr, start: r.step.start, end: r.step.end };
+  }
+  function apiCodes(tree) {
+    if (sheetsByCafd === null) loadSheets();
+    var ix = indexCaf(tree), list = sheetsByCafd[ix.cid] || [];
+    return { cafd: ix.cid, version: ix.ver, ecu: ix.ecu, applyEnabled: h.applyEnabled !== false,
+             applyOffReason: h.applyEnabled === false ? String(h.applyOffReason || "") : null,
+             codes: list.map(function (code, i) {
+               var c = checkCode(ix, code);
+               return { index: i, desc: String(code.desc || ""), author: String(code.author || ""), sheet: String(code.sheet || ""),
+                        status: c.status, steps: c.results.map(stepInfo) };
+             }) };
+  }
+  function apiApply(tree, index, desc) {
+    if (h.applyEnabled === false) throw String(h.applyOffReason || "Apply is off on this E-Sys version");
+    if (sheetsByCafd === null) loadSheets();
+    var ix = indexCaf(tree), code = (sheetsByCafd[ix.cid] || [])[index];
+    if (!code || String(code.desc) !== String(desc)) throw "The cheat codes changed; look again";
+    var c = checkCode(ix, code), done = 0, skipped = [], errs = [];
+    c.results.forEach(function (r) {
+      if (r.status === "ok" || r.status === "custom") {
+        try { if (r.status === "ok") applyStep(tree, r); else applyCustom(tree, r); done++; }
+        catch (e) { errs.push(r.fname + ": " + e); }
+      } else if (r.status !== "set") skipped.push(r.fname || r.step.addr + "/" + r.step.start);
+    });
+    log("Cheat codes (app): applied '" + code.desc + "' (" + code.sheet + "): " + done + " value(s)" +
+        (skipped.length ? ", skipped " + skipped.join(", ") : "") + (errs.length ? ", errors " + errs.join("; ") : ""));
+    if (ui) { try { ui.pane.recheck(true); } catch (eR) {} }
+    return { done: done, skipped: skipped, errors: errs };
+  }
+
+  return { open: open, tick: tick, view: function () { return split; },
+           codes: apiCodes, apply: apiApply, reload: function () { sheetsByCafd = null; } };   // view: for the section's selection mark
 });

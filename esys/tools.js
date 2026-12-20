@@ -497,6 +497,7 @@
       applyOffReason: "Apply is off on E-Sys " + (ESYS_VER || "(unknown version)") + ": OpenLauncher wasn't tested with " +
                       "this version. Tick \"Try anyway\" in OpenLauncher and restart E-Sys to use it."
     });
+    if (api.shared) api.shared.cheat = cheat;
   } catch (eC) {
     log("Cheat Sheet window not loaded: " + eC);
   }

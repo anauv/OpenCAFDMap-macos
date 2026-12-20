@@ -5,15 +5,18 @@ import SwiftUI
 struct OpenLauncherApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @State private var store = Store()
+    @State private var engine = Engine()
 
     var body: some Scene {
         Window("OpenLauncher", id: "main") {
             ContentView()
                 .environment(store)
+                .environment(engine)
                 .frame(minWidth: 1080, minHeight: 620)
-                .task { await store.load() }
+                .task { await store.load(); engine.attachIfRunning() }
         }
         .defaultSize(width: 1180, height: 740)
+        .windowResizability(.contentMinSize)   // not the content's ideal size: long lists would make the window huge
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .help) {
@@ -42,26 +45,51 @@ enum Page: String, CaseIterable, Identifiable {
     }
 }
 
+/// What the sidebar shows: a launcher page or a vehicle screen (Features.swift).
+enum Destination: Hashable {
+    case page(Page)
+    case feature(String)
+}
+
 struct ContentView: View {
     @Environment(Store.self) private var store
-    @State private var page: Page? = .esys
+    @Environment(Engine.self) private var engine
+    @State private var destination: Destination? = .page(.esys)
 
     var body: some View {
         @Bindable var store = store
         NavigationSplitView {
             VStack(spacing: 0) {
-                List(Page.allCases, id: \.self, selection: $page) { p in
-                    Label(p.rawValue, systemImage: p.icon)
+                List(selection: $destination) {
+                    Section("Launcher") {
+                        ForEach(Page.allCases) { p in
+                            Label(p.rawValue, systemImage: p.icon).tag(Destination.page(p))
+                        }
+                    }
+                    Section("Vehicle") {
+                        ForEach(VehicleFeatures.all) { f in
+                            Label(f.title, systemImage: f.symbol)
+                                .foregroundStyle(f.wantsConnection && !engine.connected ? .secondary : .primary)
+                                .tag(Destination.feature(f.id))
+                        }
+                    }
                 }
                 SidebarFooter()
             }
-            .navigationSplitViewColumnWidth(210)
+            .navigationSplitViewColumnWidth(220)
         } detail: {
-            switch page ?? .esys {
-            case .esys: ESysPage()
-            case .cheats: CheatsPage()
-            case .settings: SettingsPage()
+            switch destination ?? .page(.esys) {
+            case .page(.esys): ESysPage()
+            case .page(.cheats): CheatsPage()
+            case .page(.settings): SettingsPage()
+            case .feature(let id): VehicleFeatures.feature(id)?.view() ?? AnyView(Text("Unknown screen"))
             }
+        }
+        .onChange(of: engine.requestedFeature) { _, id in
+            if let id { destination = .feature(id); engine.requestedFeature = nil }
+        }
+        .sheet(item: Binding(get: { engine.state?.dialogs.first }, set: { _ in })) { d in
+            EngineDialogSheet(dialog: d).environment(engine)
         }
         .alert("OpenLauncher", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button("OK") { store.error = nil }

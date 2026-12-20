@@ -36,7 +36,7 @@ JAVA_MIN = 11              # E-Sys's jre\ is a Windows JRE; a native JRE 11-14 w
 # keep what was decrypted instead of failing the whole step.
 DECRYPT_SOME_FAILED = 3
 NASHORN_LAST = 14          # Java's JavaScript runner (Nashorn) was removed in Java 15
-TESTED_ESYS = ("25.",)     # E-Sys versions the in-E-Sys tools were tested on (others: Cheat Sheet Apply needs "Try anyway")
+TESTED_ESYS = ("25.", "22.")   # E-Sys versions the in-E-Sys tools were tested on (others: Cheat Sheet Apply needs "Try anyway")
 
 
 # ------------------------------------------------------------------ Java runtime (Windows: E-Sys's own jre\)
@@ -498,7 +498,12 @@ def vm_options(cfg, spec):
     return opts
 
 
-def launch_command(cfg, spec=None):
+def engine_file(cfg):
+    """Port and token of the engine bridge (esys/engine.js) of the E-Sys that's running; removed when it quits."""
+    return os.path.join(config.Paths(cfg).workspace, "engine.json")
+
+
+def launch_command(cfg, spec=None, engine=False):
     d = check_esys(cfg)
     check_java(d)
     spec = spec or launch_spec(d)
@@ -526,7 +531,9 @@ def launch_command(cfg, spec=None):
         f"-Docm.testedEsys={','.join(TESTED_ESYS)}",
         f"-Docm.tryUntested={'1' if cfg.get('try_untested_esys') else '0'}",
         f"-Docm.mac.nativeDialogs={int(option(cfg, 'launch_mac_dialogs'))}",   # esys/macos.js
-        f"-Docm.esysLanguage={esys_language_value(cfg.get('esys_language'))}",  # E-Sys's language, "" = its own  # Cheat Sheet Apply on untested versions
+        f"-Docm.esysLanguage={esys_language_value(cfg.get('esys_language'))}",
+        f"-Docm.engineFile={engine_file(cfg)}",               # esys/engine.js: the app's local API to this E-Sys
+        f"-Docm.engine.hidden={int(bool(engine))}",           # the app drives E-Sys, its window stays hidden
     ] + nashorn_options(d) + mac_vm_options(dock_icon(cfg), option(cfg, 'launch_mac_menubar')) + [
         f"-Docm.esys.{k}={v}" for k, v in native_home_overrides(cfg).items()]    # bootstrap.js
     if option(cfg, "launch_labels") and option(cfg, "launch_on_demand"):   # CAFDs without a definition get one on demand
@@ -540,12 +547,12 @@ def esys_log(cfg):
     return os.path.join(config.Paths(cfg).logs, "esys.log")
 
 
-def launch(cfg=None):
+def launch(cfg=None, engine=False):
     """Start E-Sys. Its console output goes to logs\\esys.log (the previous run's is kept as esys.prev.log)."""
     cfg = cfg or config.load()
     d = check_esys(cfg)
     spec = launch_spec(d)
-    cmd = launch_command(cfg, spec)
+    cmd = launch_command(cfg, spec, engine=engine)
     log = esys_log(cfg)
     if os.path.exists(log):
         try:
