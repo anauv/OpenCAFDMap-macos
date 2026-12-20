@@ -90,6 +90,10 @@ Your own names go in `my_names.tsv` in the workspace; press **Apply names** and 
 - Right-click menus: E-Sys opens them when the right button is released, as on Windows; on macOS Java only
   reports the press as a right click. `esys/macos.js` marks the release too, so E-Sys's menus (CAFD, ECU trees)
   work with a right click, a two-finger click or Control-click.
+- Finder file dialogs: when E-Sys opens or saves a file, macOS's own open/save panel is shown instead of E-Sys's
+  Windows-style file chooser (Launch options > **Finder file dialogs**, on by default).
+- A Mac-like E-Sys: its menus in the menu bar at the top of the screen, its own icon and name in the Dock, and the
+  title bar following light/dark mode.
 - **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started
   by OpenLauncher; it renames tree nodes in memory and never changes coding data or what E-Sys sends to the car.
 - Logs: `esys.log` and `agent.log` in the workspace's `logs` folder (**Logs** button).

@@ -359,7 +359,8 @@ LAUNCH_OPTIONS = [  # key, label, help
     ("launch_labels", "Name Injection", "Names and value labels in the CAF / FDL trees and the vehicle profile"),
     ("launch_on_demand", "Build labels on demand", "New CAFD versions are labelled in the background"),
     ("launch_tools", "Additional Utilities", "Compare NCD, Cheat Sheet, FA Helper and DTC in E-Sys's navigation bar"),
-    ("launch_backup", "FA / SVT auto-backup", "Copies every FA / SVT read from the car to FA\\FABak and SVT\\SVTBak"),
+    ("launch_backup", "FA / SVT auto-backup", "Copies every FA / SVT read from the car to FA/FABak and SVT/SVTBak"),
+    ("launch_mac_dialogs", "Finder file dialogs", "macOS's own open/save panels instead of E-Sys's Swing file chooser"),
 ]
 OPTION_LABELS = {k: label for k, label, _ in LAUNCH_OPTIONS}
 OPTION_LABELS["launch_clean"] = "Clean boot"
@@ -390,7 +391,7 @@ def launch_clean(cfg=None):
     cfg = cfg or config.load()
     d = check_esys(cfg)
     spec = launch_spec(d)
-    cmd = [java_exe(d, gui=True)] + spec["vm_options"] + mac_vm_options() + [
+    cmd = [java_exe(d, gui=True)] + spec["vm_options"] + mac_vm_options(dock_icon(cfg)) + [
         "-cp", CP_SEP.join(spec["classpath"]), "-splash:../splash.gif", spec["main"]]
     return subprocess.Popen(cmd, cwd=spec["cwd"], env=env_for(d), stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -435,9 +436,30 @@ def esys_language_value(text):
     return ""
 
 
-def mac_vm_options():
-    """macOS: E-Sys's name in the Dock and menu bar instead of 'java'."""
-    return ["-Xdock:name=E-Sys", "-Dapple.awt.application.name=E-Sys"]
+def mac_vm_options(icon=None):
+    """A Mac-like E-Sys: its name (and icon) in the Dock, its menus in the menu bar at the top of the screen, and the
+    window title bar following macOS's light/dark appearance."""
+    opts = ["-Xdock:name=E-Sys", "-Dapple.awt.application.name=E-Sys", "-Dapple.laf.useScreenMenuBar=true",
+            "-Dapple.awt.application.appearance=system"]
+    if icon:
+        opts.append(f"-Xdock:icon={icon}")
+    return opts
+
+
+def dock_icon(cfg):
+    """E-Sys's own icon (lib/E-Sys.ico) as a PNG for the Dock, converted once with macOS's sips; None if not possible."""
+    ico = os.path.join(cfg.get("esys_dir") or "", "lib", "E-Sys.ico")
+    out = os.path.join(config.Paths(cfg).workspace, "cache", "esys-dock.png")
+    if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(ico if os.path.exists(ico) else out):
+        return out
+    if not os.path.exists(ico):
+        return None
+    try:
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        subprocess.run(["sips", "-s", "format", "png", ico, "--out", out], capture_output=True, timeout=30, check=True)
+        return out if os.path.exists(out) else None
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def native_home_overrides(cfg):
@@ -502,8 +524,9 @@ def launch_command(cfg, spec=None):
         f"-Docm.esysVersion={esys_version(d)}",
         f"-Docm.testedEsys={','.join(TESTED_ESYS)}",
         f"-Docm.tryUntested={'1' if cfg.get('try_untested_esys') else '0'}",
+        f"-Docm.mac.nativeDialogs={int(option(cfg, 'launch_mac_dialogs'))}",   # esys/macos.js
         f"-Docm.esysLanguage={esys_language_value(cfg.get('esys_language'))}",  # E-Sys's language, "" = its own  # Cheat Sheet Apply on untested versions
-    ] + nashorn_options(d) + mac_vm_options() + [
+    ] + nashorn_options(d) + mac_vm_options(dock_icon(cfg)) + [
         f"-Docm.esys.{k}={v}" for k, v in native_home_overrides(cfg).items()]    # bootstrap.js
     if option(cfg, "launch_labels") and option(cfg, "launch_on_demand"):   # CAFDs without a definition get one on demand
         props.append(f"-Docm.runtime={os.path.join(p.workspace, 'runtime_cafd', cfg['series'])}")
