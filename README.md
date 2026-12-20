@@ -20,7 +20,8 @@ F- and G-chassis CAFDs that current psdzdata ships as a tree of dots.
 | Part | What for |
 |---|---|
 | OpenLauncher (SwiftUI) | Your E-Sys versions and psdzdata folders, importing E-Sys, cheat codes, starting E-Sys, updates |
-| **7-Zip** ([7zz](https://github.com/ip7z/7zip), open source, LGPL) | Unpacks E-Sys archives and Windows installers when you import them |
+| **7-Zip** ([7zz](https://github.com/ip7z/7zip), open source, LGPL) | Unpacks E-Sys and psdzdata archives when you import them |
+| **innoextract** ([innoextract](https://constexpr.org/innoextract/), open source, zlib) | Unpacks the E-Sys installer (.exe, Inno Setup) |
 | **Java 11 with JavaFX** ([Azul Zulu](https://www.azul.com/downloads/), open source, GPLv2 + Classpath Exception) | E-Sys is a Java program. Its own `jre` folder only runs on Windows; this one runs E-Sys natively on Apple silicon |
 | **Python** ([python-build-standalone](https://github.com/astral-sh/python-build-standalone), open source) | The work behind the window: importing, preparing E-Sys, labelling CAFDs |
 | Open CAFD Map names and definitions | Community names, BMW's untrimmed names, value labels from BMW's coding rules |
@@ -60,10 +61,13 @@ macos/build_app.sh
 OpenLauncher has three pages: **E-Sys**, **Cheat codes** and **Settings**.
 
 1. **E-Sys** lists your E-Sys versions. **Import** (toolbar) adds one from a folder copied from Windows, an archive
-   (`.zip`, `.7z`, `.rar`) or the Windows installer (`.exe`); you can also drop it on the window. Folders stay where they are; archives and installers
-   are unpacked into `~/Library/Application Support/OpenLauncher/E-Sys`. An E-Sys in your home folder, Applications,
-   Documents or Downloads is found by itself.
-2. Under it, **psdzdata** lists your psdzdata folders (**Add…**). For each one OpenLauncher reads how new the data
+   (`.zip`, `.7z`, `.rar`) or the Windows installer (`.exe`); you can also drop it on the window. Every import is
+   copied or unpacked into OpenLauncher's own folder, `~/Library/Application Support/OpenLauncher/E-Sys/E-Sys <version>`
+   (not in iCloud). An incomplete E-Sys is refused, with what it lacks (`lib/esysGui.jar`, `lib/PsdZ`,
+   `lib/3rd-party`, `config/Esys.properties`).
+2. Under it, **psdzdata** lists your psdzdata (**Add…**): a folder, used where it is, or an archive, unpacked into
+   `~/Library/Application Support/OpenLauncher/psdzdata`. Incomplete psdzdata is refused (it needs `mainseries`,
+   `swe/cafd` and `mapping`). For each one OpenLauncher reads how new the data
    is (the newest I-step in `mainseries`) and recommends an E-Sys for it: one released in the data's year or the
    year before. In the E-Sys list you see how each version fits: **Recommended**, **Usually works** or **Too old**.
    E-Sys's release date comes from its version (22.06 = June 2022) or, for 3.x, from the date inside `esysGui.jar`.
@@ -74,8 +78,10 @@ OpenLauncher has three pages: **E-Sys**, **Cheat codes** and **Settings**.
    (`~/Library/Application Support/OpenLauncher/app/workspace/definitions`), so the next time that CAFD opens
    with names straight away. Definition updates rebuild the kept ones with the new names.
 
-**Cheat codes** searches the community cheat sheets (filter by ECU) and shows which values each code sets;
-**Copy values** puts them on the clipboard. **Settings** has E-Sys's data folder (where `CAF`, `FA`, `SVT` go;
+**Cheat codes** searches the community cheat sheets (filter by ECU, sort by clicking a column) and shows which
+values each code sets. **+** adds your own code, **Edit…** changes one, and the **…** menu imports FDL cheat sheets
+(`.xml`, or drop them on the page). Your codes are kept in `~/Library/Application Support/OpenLauncher/Cheat codes`;
+a community code you change or remove is hidden, not edited (**Restore Removed Codes** brings it back). **Settings** has E-Sys's data folder (where `CAF`, `FA`, `SVT` go;
 default `~/Documents/E-Sys Data`, as `config/Esys.properties` still has Windows paths), five switches for E-Sys
 (labels, Finder file dialogs, menu bar at the top, FA/SVT backup, English) and updates.
 

@@ -11,6 +11,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Tools to bundle
+        run: brew install innoextract dylibbundler
       - name: Build OpenLauncher.app
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,7 +40,7 @@ jobs:
           ~/Library/Application Support/OpenLauncher are kept.
 
           Unofficial macOS port of [Open CAFD Map / OpenLauncher](https://github.com/shamair28/OpenCAFDMap) (MIT).
-          Includes Azul Zulu 11 JRE with JavaFX, python-build-standalone and 7-Zip (open source).
+          Includes Azul Zulu 11 JRE with JavaFX, python-build-standalone, 7-Zip and innoextract (open source).
           NOTES
           sed -i '' 's/^          //' notes.md
           gh release create "$TAG" dist/OpenLauncher-macOS.zip dist/OpenLauncher-macOS.zip.sha256 $pre \

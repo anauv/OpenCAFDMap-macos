@@ -23,6 +23,7 @@ struct Psdz: Codable, Identifiable, Hashable {
     let problem: String?
     let recommended: String
     let short: String
+    let managed: Bool?
     var id: String { path }
 }
 
@@ -59,14 +60,44 @@ struct LauncherState: Codable {
 
 struct CheatValue: Codable, Hashable { let group: String, name: String, value: String, `where`: String }
 
-struct Cheat: Codable, Identifiable, Hashable {
-    let d: String, ecu: String, cafd: String, series: String, author: String
-    let fn: [CheatValue]
-    let text: String
-    var id: String { text }
+/// One value a cheat code sets, as stored in the FDL sheet (and edited in the code editor).
+struct CheatRaw: Codable, Hashable, Identifiable {
+    var group = "", start = "", end = "", mask = "", comment = "", value = ""
+    var uid = UUID()
+    var id: UUID { uid }
+    enum CodingKeys: String, CodingKey { case group, start, end, mask, comment, value }
 }
 
-struct CheatList: Codable { let codes: [Cheat], ecus: [String] }
+struct Cheat: Codable, Identifiable, Hashable {
+    let id: String
+    let d: String, ecu: String, cafd: String, series: String, author: String
+    let fn: [CheatValue]
+    let raw: [CheatRaw]
+    let sheet: String
+    let mine: Bool
+    let text: String
+    /// Sorting by series puts codes without a series last.
+    var seriesKey: String { series.isEmpty ? "\u{FFFF}" : series }
+}
+
+/// What the code editor sends to the backend.
+struct CheatDraft: Codable {
+    var d = "", ecu = "", cafd = "", series = ""
+    var raw: [CheatRaw] = [CheatRaw()]
+    init() {}
+    init(_ c: Cheat, copy: Bool = false) {
+        d = copy ? c.d + " (copy)" : c.d
+        ecu = c.ecu; cafd = c.cafd; series = c.series
+        raw = c.raw.isEmpty ? [CheatRaw()] : c.raw
+    }
+}
+
+struct CheatList: Codable {
+    let codes: [Cheat], ecus: [String]
+    let hidden: Int
+    let folder: String
+    let picked: String?
+}
 
 struct UpdateCheck: Codable { let current: String?, latest: String?, available: Bool }
 
@@ -79,6 +110,7 @@ final class Store {
     var cheats: CheatList?
     var importing = false
     var importLines: [String] = []
+    var importTitle = "Import E-Sys"
     var importDone: String?
     var defsUpdate: UpdateCheck?
     var appUpdate: UpdateCheck?
@@ -112,17 +144,18 @@ final class Store {
         await act(["set", key, value ? "true" : "false"])
     }
     func removeEsys(_ e: ESys, trash: Bool = false) async { await act(["remove-esys", e.path] + (trash ? ["--trash"] : [])) }
-    func removePsdz(_ p: Psdz) async { await act(["remove-psdz", p.path]) }
-    func addPsdz(_ url: URL) async { await act(["add-psdz", url.path]) }
+    func removePsdz(_ p: Psdz, trash: Bool = false) async { await act(["remove-psdz", p.path] + (trash ? ["--trash"] : [])) }
+    func addPsdz(_ url: URL) async { await importSource(url, psdz: true) }
     func dataDir(_ url: URL) async { await act(["data-dir", url.path]) }
 
-    func importSource(_ url: URL) async {
+    func importSource(_ url: URL, psdz: Bool = false) async {
+        importTitle = psdz ? "Add psdzdata" : "Import E-Sys"
         importing = true
         importDone = nil
         importLines = ["Looking at \(url.lastPathComponent)…"]
         struct Imported: Decodable { let added: [String]; let state: LauncherState }
         do {
-            let r = try Backend.decode(Imported.self, try await Backend.run(["import", url.path]) { line in
+            let r = try Backend.decode(Imported.self, try await Backend.run([psdz ? "add-psdz" : "import", url.path]) { line in
                 self.importLines.append(line)
             })
             state = r.state
@@ -150,6 +183,23 @@ final class Store {
     func loadCheats() async {
         guard cheats == nil else { return }
         cheats = try? Backend.decode(CheatList.self, try await Backend.run(["cheats"]))
+    }
+
+    /// Runs a cheat command; returns the id of the code to select, if any. Throws so the editor can show the error.
+    @discardableResult
+    func cheatCommand(_ args: [String]) async throws -> String? {
+        let list = try Backend.decode(CheatList.self, try await Backend.run(args, progress: say))
+        cheats = list
+        return list.picked
+    }
+
+    func saveCheat(_ draft: CheatDraft, replaces: String?) async throws -> String? {
+        let json = String(decoding: try JSONEncoder().encode(draft), as: UTF8.self)
+        return try await cheatCommand(["cheat-save", json, replaces ?? ""])
+    }
+
+    func cheatAction(_ args: [String]) async {
+        do { try await cheatCommand(args) } catch { self.error = error.localizedDescription }
     }
 
     func checkUpdates() async {

@@ -6,11 +6,13 @@ Every line on stdout is a JSON object: {"msg": "..."} while it works, then {"res
     backend.py state                         E-Sys and psdzdata lists, the choice, advice, settings, versions
     backend.py select-esys PATH | select-psdz PATH
     backend.py import SRC                    folder, archive or Windows installer -> E-Sys list
-    backend.py add-psdz PATH
+    backend.py add-psdz PATH                 psdzdata folder (where it is) or archive (unpacked into OpenLauncher's folder)
     backend.py remove-esys PATH [--trash] | remove-psdz PATH
     backend.py set KEY JSON                  a setting (launch_labels, launch_mac_dialogs, ..., esys_language)
     backend.py data-dir PATH                 E-Sys's data folder
     backend.py cheats                        every cheat code
+    backend.py cheat-save JSON [REPLACES_ID] add a cheat code, or change one (yours in place, others: hide + copy)
+    backend.py cheat-delete ID | cheat-restore | cheat-import XML
     backend.py launch                        start the chosen E-Sys with the chosen psdzdata
     backend.py check-defs | update-defs | refresh-defs
     backend.py check-app | app-download VERSION
@@ -90,6 +92,14 @@ def state(cfg):
     }
 
 
+def cheat_list(cfg):
+    codes = cheats.load(cfg)
+    return {"codes": [dict(r, fn=[{"group": g, "name": n, "value": v, "where": w} for g, n, v, w in r["fn"]],
+                           text=cheats.as_text(r)) for r in codes],
+            "ecus": cheats.ecus(codes, 8), "hidden": len(cfg.get("cheats_hidden") or []),
+            "folder": cfg.get("cheat_sheets_dir") or ""}
+
+
 def launch(cfg):
     e_list, p_list = installs.esys_list(cfg), installs.psdz_list(cfg)
     e, p = selection(cfg, e_list, p_list)
@@ -119,27 +129,36 @@ def main(argv):
     if cmd == "state":
         return state(cfg)
     if cmd in ("select-esys", "select-psdz"):
-        cfg["esys_dir" if cmd == "select-esys" else "psdzdata_dir"] = args[0]
+        key, lst = ("esys_dir", "esys_installs") if cmd == "select-esys" else ("psdzdata_dir", "psdz_dirs")
+        for p in (cfg.get(key), args[0]):     # the list keeps both: picking another never drops one
+            if p and os.path.isdir(p) and os.path.realpath(p) not in {os.path.realpath(x) for x in cfg.get(lst) or []}:
+                cfg.setdefault(lst, []).append(p)
+        cfg[key] = args[0]
         config.save(cfg)
         return state(cfg)
-    if cmd == "import":
-        added = installs.import_source(cfg, args[0], out=say)
-        cfg["esys_dir"] = added[0]
+    if cmd in ("import", "add-psdz"):
+        try:
+            if cmd == "import":
+                added = installs.import_source(cfg, args[0], out=say)
+                cfg["esys_dir"] = added[0]
+                names = [installs.esys_entry(a)["name"] for a in added]
+            else:
+                added = installs.import_psdz(cfg, args[0], out=say)
+                cfg["psdzdata_dir"] = added[0]
+                names = [installs.psdz_entry(a)["name"] for a in added]
+        except installs.ImportFailed as e:
+            raise SystemExit(str(e))
         config.save(cfg)
-        return {"added": [installs.esys_entry(a)["name"] for a in added], "state": state(cfg)}
-    if cmd == "add-psdz":
-        roots = installs.add_psdz(cfg, args[0])
-        good = [r for r in roots if installs.is_psdz(r)]
-        if good:
-            cfg["psdzdata_dir"] = good[0]
-        config.save(cfg)
-        return state(cfg)
+        return {"added": names, "state": state(cfg)}
     if cmd == "remove-esys":
         installs.remove_esys(cfg, args[0], trash="--trash" in args)
         config.save(cfg)
         return state(cfg)
     if cmd == "remove-psdz":
-        installs.remove_psdz(cfg, args[0])
+        try:
+            installs.remove_psdz(cfg, args[0], trash="--trash" in args)
+        except installs.ImportFailed as e:
+            raise SystemExit(str(e))
         config.save(cfg)
         return state(cfg)
     if cmd == "set":
@@ -159,10 +178,24 @@ def main(argv):
         config.save(cfg)
         return state(cfg)
     if cmd == "cheats":
-        codes = cheats.load(cfg)
-        return {"codes": [dict(r, fn=[{"group": g, "name": n, "value": v, "where": w} for g, n, v, w in r["fn"]],
-                               text=cheats.as_text(r)) for r in codes],
-                "ecus": cheats.ecus(codes, 8)}
+        return cheat_list(cfg)
+    if cmd in ("cheat-save", "cheat-delete", "cheat-restore", "cheat-import"):
+        picked = None
+        try:
+            if cmd == "cheat-save":
+                picked = cheats.save(cfg, json.loads(args[0]), args[1] if len(args) > 1 and args[1] else None)
+                say("Saved to My codes.")
+            elif cmd == "cheat-delete":
+                cheats.delete(cfg, args[0])
+                say("Removed.")
+            elif cmd == "cheat-restore":
+                say(f"{cheats.restore(cfg)} codes are back.")
+            else:
+                say(f"Imported {cheats.import_sheet(cfg, args[0])} codes from {os.path.basename(args[0])}.")
+        except ValueError as e:
+            raise SystemExit(str(e))
+        config.save(cfg)
+        return dict(cheat_list(cfg), picked=picked)
     if cmd == "launch":
         return launch(cfg)
     if cmd in ("check-defs", "update-defs", "refresh-defs"):

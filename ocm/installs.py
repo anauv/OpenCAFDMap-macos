@@ -1,11 +1,13 @@
 """E-Sys versions and psdzdata folders on this Mac: the two lists on OpenLauncher's E-Sys page.
 
-E-Sys: folders copied from Windows (added where they are), or imported from an archive (.zip, .7z, .rar) or a Windows
-installer (.exe), which is unpacked with 7-Zip into ~/Library/Application Support/OpenLauncher/E-Sys/.
+E-Sys: imported from a folder copied from Windows, an archive (.zip, .7z, .rar) or the Windows installer (.exe, Inno
+Setup: unpacked with innoextract, else 7-Zip). Every import goes into ~/Library/Application Support/OpenLauncher/E-Sys/
+as "E-Sys <version>", so OpenLauncher keeps its own folder of E-Sys versions (not in iCloud).
 Each E-Sys gets a release date: its version for 20.x and later (22.06 = June 2022), else the date inside
 lib/esysGui.jar, else a rough year for the 3.x series.
 
-psdzdata: folders on this Mac. The newest I-step in mainseries/ (F020_26_07_530 = July 2026) says how new the data
+psdzdata: folders on this Mac (added where they are), or archives unpacked into
+~/Library/Application Support/OpenLauncher/psdzdata/. Only complete ones can be added (psdz_missing(), esys_missing()). The newest I-step in mainseries/ (F020_26_07_530 = July 2026) says how new the data
 is; an E-Sys from that year or the year before is recommended for it (fit()).
 """
 import datetime
@@ -21,7 +23,11 @@ import config
 import esys
 
 SUPPORT = os.path.expanduser("~/Library/Application Support/OpenLauncher")
-ESYS_STORE = os.path.join(SUPPORT, "E-Sys")       # imported E-Sys versions (archives, installers)
+ESYS_STORE = os.path.join(SUPPORT, "E-Sys")       # imported E-Sys versions (folders, archives, installers)
+PSDZ_STORE = os.path.join(SUPPORT, "psdzdata")     # psdzdata unpacked from archives
+# What an E-Sys and a psdzdata need to work; adding one that lacks any of these is refused.
+ESYS_REQUIRED = ("lib/esysGui.jar", "lib/PsdZ/", "lib/3rd-party/", "config/Esys.properties")
+PSDZ_REQUIRED = ("mainseries/*", "swe/cafd/*", "mapping/")
 ARCHIVES = (".zip", ".7z", ".rar", ".exe", ".msi", ".cab", ".tar", ".gz", ".tgz", ".xz")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
@@ -47,6 +53,26 @@ def month_label(year, month):
 # ---------------------------------------------------------------- E-Sys
 def is_esys(d):
     return bool(d) and os.path.isfile(os.path.join(d, "lib", "esysGui.jar"))
+
+
+def _missing(d, required):
+    out = []
+    for r in required:
+        p = os.path.join(d, r.rstrip("/*"))
+        if r.endswith("/*"):
+            ok = os.path.isdir(p) and any(os.scandir(p))
+        elif r.endswith("/"):
+            ok = os.path.isdir(p)
+        else:
+            ok = os.path.isfile(p)
+        if not ok:
+            out.append(r.rstrip("*") + (" (empty)" if r.endswith("/*") and os.path.isdir(p) else ""))
+    return out
+
+
+def esys_missing(d):
+    """What this E-Sys folder lacks of ESYS_REQUIRED; [] = complete."""
+    return _missing(d, ESYS_REQUIRED) if d and os.path.isdir(d) else ["the folder"]
 
 
 def find_esys(path, depth=4):
@@ -89,17 +115,18 @@ def release(d, version):
 
 
 def esys_entry(path, how=""):
-    ok = is_esys(path)
-    ver = esys.esys_version(path) if ok else ""
+    miss = esys_missing(path)
+    ok = not miss
+    ver = esys.esys_version(path) if is_esys(path) else ""
     if not ver:
         m = re.search(r"(\d+(?:\.\d+)+)", os.path.basename(path.rstrip("/")))
         ver = m.group(1) if m else ""
-    year, label, approx = release(path, ver) if ok else (release("", ver) if ver else (0.0, "unknown", True))
+    year, label, approx = release(path, ver) if is_esys(path) else (release("", ver) if ver else (0.0, "unknown", True))
     managed = _real(path).startswith(_real(ESYS_STORE) + os.sep)
     return {"path": path, "version": ver, "name": f"E-Sys {ver}" if ver else os.path.basename(path.rstrip("/")),
             "ok": ok, "year": year, "released": label, "approx": approx, "managed": managed,
             "how": how or ("Imported" if managed else "Folder"),
-            "problem": "" if ok else ("Folder not found" if not os.path.isdir(path) else "No lib/esysGui.jar")}
+            "problem": "" if ok else ("Folder not found" if not os.path.isdir(path) else "Missing " + ", ".join(miss))}
 
 
 def esys_list(cfg):
@@ -124,6 +151,9 @@ def esys_list(cfg):
 
 
 def add_esys(cfg, path):
+    miss = esys_missing(path)
+    if miss:
+        raise ImportFailed(f"{os.path.basename(path)} isn't a complete E-Sys. Missing: {', '.join(miss)}.")
     lst = cfg.setdefault("esys_installs", [])
     if _real(path) not in {_real(p) for p in lst}:
         lst.append(path)
@@ -163,8 +193,23 @@ def seven_zip():
     return None
 
 
+def innoextract():
+    """innoextract (Inno Setup installers such as E-Sys's): the one in OpenLauncher.app (OCM_INNOEXTRACT), else
+    one installed on this Mac."""
+    for c in (os.environ.get("OCM_INNOEXTRACT"), shutil.which("innoextract"), "/opt/homebrew/bin/innoextract",
+              "/usr/local/bin/innoextract"):
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
+
+
 def _extract(src, dest, out):
     os.makedirs(dest, exist_ok=True)
+    inno = innoextract()
+    if inno and src.lower().endswith(".exe"):
+        r = subprocess.run([inno, "-s", "-q", "-d", dest, src], capture_output=True, text=True)
+        if r.returncode == 0:
+            return True                       # not an Inno Setup installer: try 7-Zip below
     z = seven_zip()
     if z:
         r = subprocess.run([z, "x", "-y", "-bd", f"-o{dest}", src], capture_output=True, text=True)
@@ -176,10 +221,6 @@ def _extract(src, dest, out):
         with zipfile.ZipFile(src) as zf:
             zf.extractall(dest)
         return True
-    inno = shutil.which("innoextract")
-    if inno and src.lower().endswith(".exe"):
-        r = subprocess.run([inno, "-s", "-d", dest, src], capture_output=True, text=True)
-        return r.returncode == 0
     if not z:
         raise ImportFailed("7-Zip is missing, so only .zip files and folders can be imported.")
     return False
@@ -196,14 +237,37 @@ def import_source(cfg, src, out=print):
     """Add an E-Sys from a folder (added where it is) or an archive/installer (unpacked into OpenLauncher's E-Sys
     folder). Returns the list of E-Sys folders added."""
     src = os.path.expanduser(src)
-    if os.path.isdir(src) or (os.path.isfile(src) and is_esys(os.path.dirname(src))):
+    if os.path.isfile(src) and is_esys(os.path.dirname(src)):
+        src = os.path.dirname(src)            # E-Sys.exe inside an E-Sys folder: that folder
+    if os.path.isdir(src):
         roots = find_esys(src)
         if not roots:
-            raise ImportFailed(f"No E-Sys in {src}: an E-Sys folder has lib/esysGui.jar and E-Sys.bat.")
+            raise ImportFailed(f"No E-Sys in {os.path.basename(src)}: an E-Sys folder has "
+                               f"{', '.join(ESYS_REQUIRED)}.")
+        added = []
         for r in roots:
-            add_esys(cfg, r)
-            out(f"Added {esys_entry(r)['name']}: {r}")
-        return roots
+            miss = esys_missing(r)
+            if miss:
+                raise ImportFailed(f"{os.path.basename(r)} isn't a complete E-Sys. Missing: {', '.join(miss)}.")
+            e = esys_entry(r)
+            if _real(r).startswith(_real(ESYS_STORE) + os.sep):
+                added.append(r)
+                continue
+            same = [p for p in glob.glob(os.path.join(ESYS_STORE, "E-Sys *")) if esys_entry(p)["version"] == e["version"]]
+            if same and e["version"]:
+                out(f"{e['name']} is already imported: {same[0]}")
+                added.append(same[0])
+                continue
+            os.makedirs(ESYS_STORE, exist_ok=True)
+            dest = _unique(os.path.join(ESYS_STORE, e["name"]))
+            out(f"Copying {e['name']} into OpenLauncher's E-Sys folder...")
+            shutil.copytree(r, dest + ".part", symlinks=True)
+            os.replace(dest + ".part", dest)
+            cfg["esys_installs"] = [p for p in cfg.get("esys_installs") or [] if _real(p) != _real(r)]
+            cfg.setdefault("esys_hidden", []).append(r)      # the original stays on disk, the list shows the copy
+            added.append(dest)
+            out(f"Imported {e['name']} into {dest}")
+        return added
     if not os.path.isfile(src):
         raise ImportFailed(f"Not found: {src}")
     os.makedirs(ESYS_STORE, exist_ok=True)
@@ -231,6 +295,9 @@ def import_source(cfg, src, out=print):
                 "on a Windows PC once and import that E-Sys folder instead.")
         added = []
         for r in roots:
+            miss = esys_missing(r)
+            if miss:
+                raise ImportFailed(f"The E-Sys in {os.path.basename(src)} is incomplete. Missing: {', '.join(miss)}.")
             e = esys_entry(r)
             dest = _unique(os.path.join(ESYS_STORE, e["name"]))
             shutil.move(r, dest)
@@ -259,8 +326,14 @@ def psdz_data_date(d):
     return best[0] + (best[1] - 1) / 12, month_label(*best)
 
 
+def psdz_missing(d):
+    """What this psdzdata folder lacks of PSDZ_REQUIRED; [] = complete."""
+    return _missing(d, PSDZ_REQUIRED) if d and os.path.isdir(d) else ["the folder"]
+
+
 def psdz_entry(path):
-    ok = is_psdz(path)
+    miss = psdz_missing(path)
+    ok = not miss
     ver, kind = "", ""
     for f in glob.glob(os.path.join(path, "*.ver")):
         m = re.search(r"(\d+(?:\.\d+)+)\s*(\w+)?", os.path.basename(f))
@@ -272,7 +345,8 @@ def psdz_entry(path):
     year, until = psdz_data_date(path) if os.path.isdir(path) else (0.0, "")
     return {"path": path, "version": ver, "kind": kind, "name": f"PSdZData {ver}" if ver else "psdzdata",
             "ok": ok, "year": year, "until": until or "unknown",
-            "problem": "" if ok else ("Folder not found" if not os.path.isdir(path) else "Incomplete (no swe/cafd)")}
+            "problem": "" if ok else ("Folder not found" if not os.path.isdir(path) else "Missing " + ", ".join(miss)),
+            "managed": _real(path).startswith(_real(PSDZ_STORE) + os.sep)}
 
 
 def psdz_list(cfg):
@@ -307,7 +381,17 @@ def find_psdz(path, depth=3):
 
 
 def add_psdz(cfg, path):
-    roots = find_psdz(path) or [path]
+    """Adds the psdzdata in this folder (where it is). Refuses a folder without a complete psdzdata."""
+    roots = find_psdz(path)
+    if not roots:
+        raise ImportFailed(f"No psdzdata in {os.path.basename(path)}: a psdzdata folder has "
+                           f"{', '.join(r.rstrip('*') for r in PSDZ_REQUIRED)}.")
+    bad = [(r, psdz_missing(r)) for r in roots]
+    good = [r for r, m in bad if not m]
+    if not good:
+        r, m = bad[0]
+        raise ImportFailed(f"The psdzdata in {r} is incomplete. Missing: {', '.join(m)}.")
+    roots = good
     lst = cfg.setdefault("psdz_dirs", [])
     for r in roots:
         if _real(r) not in {_real(p) for p in lst}:
@@ -316,7 +400,47 @@ def add_psdz(cfg, path):
     return roots
 
 
-def remove_psdz(cfg, path):
+def import_psdz(cfg, src, out=print):
+    """Adds psdzdata from a folder (where it is) or an archive (.zip, .7z, .rar), unpacked into OpenLauncher's own
+    psdzdata folder. Returns the psdzdata folders added."""
+    src = os.path.expanduser(src)
+    if os.path.isdir(src):
+        roots = add_psdz(cfg, src)
+        for r in roots:
+            out(f"Added {psdz_entry(r)['name']}: {r}")
+        return roots
+    if not os.path.isfile(src):
+        raise ImportFailed(f"Not found: {src}")
+    os.makedirs(PSDZ_STORE, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix=".import-", dir=PSDZ_STORE)
+    try:
+        out(f"Unpacking {os.path.basename(src)} (psdzdata is large: this can take a while)...")
+        _extract(src, tmp, out)
+        roots = find_psdz(tmp, depth=5)
+        if not roots:
+            raise ImportFailed(f"No psdzdata found in {os.path.basename(src)}: a psdzdata folder has "
+                               f"{', '.join(r.rstrip('*') for r in PSDZ_REQUIRED)}.")
+        added = []
+        for r in roots:
+            miss = psdz_missing(r)
+            if miss:
+                raise ImportFailed(f"The psdzdata in {os.path.basename(src)} is incomplete. Missing: {', '.join(miss)}.")
+            e = psdz_entry(r)
+            dest = _unique(os.path.join(PSDZ_STORE, e["name"] + (f" {e['kind']}" if e["kind"] else "")))
+            shutil.move(r, dest)
+            add_psdz(cfg, dest)
+            added.append(dest)
+            out(f"Imported {e['name']} into {dest}")
+        return added
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def remove_psdz(cfg, path, trash=False):
+    if trash:
+        if not _real(path).startswith(_real(PSDZ_STORE) + os.sep):
+            raise ImportFailed("Only psdzdata OpenLauncher unpacked itself can be moved to the Trash from here.")
+        move_to_trash(path)
     cfg["psdz_dirs"] = [p for p in cfg.get("psdz_dirs") or [] if _real(p) != _real(path)]
     cfg.setdefault("psdz_hidden", []).append(path)
     if _real(cfg.get("psdzdata_dir")) == _real(path):

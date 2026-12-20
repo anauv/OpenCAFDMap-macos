@@ -95,6 +95,18 @@ rm -rf "$CACHE/$ZDIR"
 tar -xzf "$PTAR" -C "$R"          # -> $R/python
 mkdir -p "$R/tools/7zip" && tar -xJf "$STAR" -C "$R/tools/7zip" && chmod +x "$R/tools/7zip/7zz"
 "$R/tools/7zip/7zz" i | head -3
+# innoextract (zlib license) unpacks Inno Setup installers such as E-Sys's setup .exe, which 7-Zip can't open.
+# Taken from Homebrew with its libraries (brew install innoextract dylibbundler); without it, .exe imports fall back
+# to 7-Zip.
+if command -v innoextract >/dev/null && command -v dylibbundler >/dev/null; then
+  mkdir -p "$R/tools/innoextract/libs"
+  cp "$(command -v innoextract)" "$R/tools/innoextract/innoextract" && chmod u+w "$R/tools/innoextract/innoextract"
+  dylibbundler -of -cd -b -x "$R/tools/innoextract/innoextract" -d "$R/tools/innoextract/libs" \
+    -p @executable_path/libs/ >/dev/null
+  "$R/tools/innoextract/innoextract" --version | head -1
+else
+  echo "(innoextract or dylibbundler not found: E-Sys installers (.exe) are opened with 7-Zip only)"
+fi
 "$R/jre/bin/java" -version 2>&1 | head -1
 "$R/python/bin/python3" -c "import tkinter, sqlite3, ssl; print('python', tkinter.TkVersion)"
 

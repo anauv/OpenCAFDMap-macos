@@ -37,6 +37,7 @@ DEFAULTS = {
     "launch_clean": False,         # True: start E-Sys.bat exactly as it is (troubleshooting), no OpenLauncher features
     "export_all_versions": False,  # False: newest 3 versions per CAFD + versions found in your BimmerCode backups
     "cheat_sheets_dir": "",      # optional: folder of FDL cheat-sheet XMLs to import (kept local, never committed)
+    "cheats_hidden": [],         # community/imported cheat codes you removed or changed (ids from ocm/cheats.py)
     "ista_db": "",               # optional: decrypted ISTA DiagDocDb sqlite (SA option titles in labels)
     "bimmercode_backups_dir": "",  # optional: folder with BimmerCode .cod / .dat backups for the backup editor
 }

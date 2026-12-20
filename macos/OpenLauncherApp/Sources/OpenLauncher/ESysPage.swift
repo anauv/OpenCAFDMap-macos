@@ -5,15 +5,16 @@ import UniformTypeIdentifiers
 struct ESysPage: View {
     @Environment(Store.self) private var store
     @State private var trashing: ESys?
+    @State private var trashingPsdz: Psdz?
     @State private var dropping = false
 
     var body: some View {
         @Bindable var store = store
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
-                    header("E-Sys", subtitle: "Pick the E-Sys to start. Import adds one from a folder, an archive or the Windows installer; you can also drop it here.")
+                    header("E-Sys", subtitle: "Pick the E-Sys to start. Import copies one into OpenLauncher's own folder, from a folder, an archive or the Windows installer; you can also drop it here.")
                     esysTable
-                    header("psdzdata", subtitle: "Each psdzdata gets a recommended E-Sys, from how new its data is.")
+                    header("psdzdata", subtitle: "Add a psdzdata folder or archive. Each psdzdata gets a recommended E-Sys, from how new its data is.")
                         .padding(.top, 14)
                     psdzTable
                     Spacer(minLength: 0)
@@ -30,7 +31,7 @@ struct ESysPage: View {
                 Button { chooseImport() } label: { Label("Import E-Sys…", systemImage: "square.and.arrow.down") }
                     .help("Import E-Sys from a folder, an archive (.zip, .7z, .rar) or the Windows installer (.exe)")
                 Button { choosePsdz() } label: { Label("Add psdzdata…", systemImage: "folder.badge.plus") }
-                    .help("Add a psdzdata folder")
+                    .help("Add psdzdata from a folder or an archive (.zip, .7z, .rar)")
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -50,6 +51,12 @@ struct ESysPage: View {
             Button("Move to Trash", role: .destructive) { Task { await store.removeEsys(e, trash: true) } }
         } message: { e in
             Text("This removes OpenLauncher's imported copy at \(e.short). You can get it back from the Trash.")
+        }
+        .confirmationDialog("Move \(trashingPsdz?.name ?? "") to the Trash?", isPresented: Binding(
+            get: { trashingPsdz != nil }, set: { if !$0 { trashingPsdz = nil } }), presenting: trashingPsdz) { p in
+            Button("Move to Trash", role: .destructive) { Task { await store.removePsdz(p, trash: true) } }
+        } message: { p in
+            Text("This removes the psdzdata OpenLauncher unpacked at \(p.short). You can get it back from the Trash.")
         }
     }
 
@@ -123,6 +130,7 @@ struct ESysPage: View {
                 Button("Show in Finder") { Store.reveal(p.path) }
                 Divider()
                 Button("Remove from List") { Task { await store.removePsdz(p) } }
+                if p.managed == true { Button("Move to Trash…") { trashingPsdz = p } }
             }
         }
         .frame(height: tableHeight(rows.count))
@@ -191,9 +199,9 @@ struct ESysPage: View {
     func choosePsdz() {
         let panel = NSOpenPanel()
         panel.title = "Add psdzdata"
-        panel.message = "Choose the psdzdata folder (or a folder that contains it)."
+        panel.message = "Choose a psdzdata folder, or an archive (.zip, .7z, .rar) that OpenLauncher unpacks into its own folder."
         panel.prompt = "Add"
-        panel.canChooseFiles = false
+        panel.canChooseFiles = true
         panel.canChooseDirectories = true
         if panel.runModal() == .OK, let u = panel.url { Task { await store.addPsdz(u) } }
     }
@@ -232,7 +240,7 @@ struct ImportSheet: View {
     @Environment(Store.self) private var store
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Import E-Sys").font(.headline)
+            Text(store.importTitle).font(.headline)
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(store.importLines.enumerated()), id: \.offset) { _, l in
@@ -244,7 +252,9 @@ struct ImportSheet: View {
             HStack {
                 if store.importDone == nil {
                     ProgressView().controlSize(.small)
-                    Text("Unpacking can take a minute.").font(.callout).foregroundStyle(.secondary)
+                    Text(store.importTitle == "Add psdzdata" ? "Unpacking psdzdata can take several minutes."
+                                                             : "Unpacking can take a minute.")
+                        .font(.callout).foregroundStyle(.secondary)
                 } else if let d = store.importDone, !d.isEmpty {
                     Label(d, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 }

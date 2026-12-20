@@ -50,6 +50,8 @@ enum Backend {
         if FileManager.default.fileExists(atPath: jre) { env["OCM_JAVA_HOME"] = jre }
         let sz = resources.appending(path: "tools/7zip/7zz").path
         if FileManager.default.isExecutableFile(atPath: sz) { env["OCM_7ZZ"] = sz }
+        let inno = resources.appending(path: "tools/innoextract/innoextract").path
+        if FileManager.default.isExecutableFile(atPath: inno) { env["OCM_INNOEXTRACT"] = inno }
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
         return env
