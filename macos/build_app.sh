@@ -35,25 +35,30 @@ echo "Looking up Azul Zulu 11 JRE with JavaFX ($ZARCH)..."
 Q="https://api.azul.com/metadata/v1/zulu/packages/?java_version=11&os=macos&arch=$ZARCH&java_package_type=jre&javafx_bundled=true&archive_type=tar.gz&release_status=ga&latest=true&page_size=1"
 ZID="$(curl -fsSL "$Q" | json 'd[0]["package_uuid"]')"
 ZMETA="$(curl -fsSL "https://api.azul.com/metadata/v1/zulu/packages/$ZID")"
-ZURL="$(echo "$ZMETA" | json 'd["download_url"]')"
-ZSUM="$(echo "$ZMETA" | json 'd["sha256_hash"]')"
+ZURL="$(printf "%s\n" "$ZMETA" | json 'd["download_url"]')"
+ZSUM="$(printf "%s\n" "$ZMETA" | json 'd["sha256_hash"]')"
 ZTAR="$CACHE/$(basename "$ZURL")"
 fetch "$ZURL" "$ZTAR" "$ZSUM"
 
 # --- standalone Python with tkinter
 echo "Looking up python-build-standalone (CPython 3.12, $PARCH)..."
-REL="$(curl -fsSL https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest)"
-PURL="$(echo "$REL" | /usr/bin/python3 -c "
+AUTH=(); [ -n "${GH_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $GH_TOKEN")   # CI: avoids API rate limits
+REL="$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest)" \
+  || { echo "GitHub API request for python-build-standalone failed (rate limit? set GH_TOKEN)"; exit 1; }
+PURL="$(printf "%s\n" "$REL" | /usr/bin/python3 -c "
 import json,sys,re
 d=json.load(sys.stdin)
+if 'assets' not in d: sys.exit('GitHub API: ' + str(d.get('message', d))[:200])
 for a in d['assets']:
     n=a['name']
     if re.match(r'cpython-3\.12\.\d+\+\d+-$PARCH-apple-darwin-install_only\.tar\.gz$', n):
         print(a['browser_download_url']); break")"
 [ -n "$PURL" ] || { echo "no python-build-standalone asset found"; exit 1; }
 PSUMS="$(curl -fsSL "$(dirname "$PURL")/SHA256SUMS")"
-PSUM="$(echo "$PSUMS" | grep " $(basename "$PURL")\$" | cut -d' ' -f1)"
-PTAR="$CACHE/$(basename "$PURL")"
+PNAME="$(basename "$PURL" | sed 's/%2B/+/g')"        # the URL has '+' encoded, SHA256SUMS doesn't
+PSUM="$(printf "%s\n" "$PSUMS" | grep -F " $PNAME" | awk 'NR==1{print $1}')"
+[ -n "$PSUM" ] || { echo "no SHA-256 for $PNAME in SHA256SUMS"; exit 1; }
+PTAR="$CACHE/$PNAME"
 fetch "$PURL" "$PTAR" "$PSUM"
 
 # --- assemble
@@ -63,7 +68,7 @@ rm -rf "$APP"
 R="$APP/Contents/Resources"
 mkdir -p "$APP/Contents/MacOS" "$R/jre" "$R/python" "$R/app"
 
-tar -xzf "$ZTAR" -C "$CACHE" && ZDIR="$(tar -tzf "$ZTAR" | head -1 | cut -d/ -f1)"
+tar -xzf "$ZTAR" -C "$CACHE" && ZDIR="$(tar -tzf "$ZTAR" | awk -F/ 'NR==1{print $1}')"
 JHOME="$CACHE/$ZDIR"; [ -d "$JHOME/zulu-11.jre/Contents/Home" ] && JHOME="$JHOME/zulu-11.jre/Contents/Home"
 [ -d "$JHOME/Contents/Home" ] && JHOME="$JHOME/Contents/Home"
 cp -R "$JHOME/" "$R/jre/"

@@ -12,6 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build OpenLauncher.app
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: macos/build_app.sh dist "${{ github.ref_name }}"
       - name: Zip
         run: |
