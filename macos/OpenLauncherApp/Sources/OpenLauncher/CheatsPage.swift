@@ -18,34 +18,58 @@ struct CheatsPage: View {
     var body: some View {
         let rows = filtered
         HSplitView {
-            Table(rows, selection: $picked) {
-                TableColumn("Code") { c in Text(c.d).lineLimit(1).help(c.d) }.width(min: 200, ideal: 340)
-                TableColumn("ECU") { c in Text(c.ecu).foregroundStyle(.secondary) }.width(min: 70, ideal: 110)
-                TableColumn("Series") { c in Text(c.series).foregroundStyle(.secondary) }.width(min: 50, ideal: 70)
+            VStack(spacing: 0) {
+                filterBar
+                Divider()
+                table(rows)
             }
             .frame(minWidth: 480, idealWidth: 620)
-            .overlay {
-                if store.cheats == nil { ProgressView("Loading cheat codes…") }
-                else if rows.isEmpty { ContentUnavailableView.search(text: search) }
-            }
             detail(rows.first { $0.id == picked })
                 .frame(minWidth: 280, idealWidth: 330, maxWidth: 460, maxHeight: .infinity)
         }
         .navigationTitle("Cheat codes")
         .navigationSubtitle(store.cheats.map { "\(rows.count) of \($0.codes.count) codes" } ?? "")
-        .searchable(text: $search, placement: .toolbar, prompt: "Search codes, ECUs, parameters")
-        .toolbar {
-            ToolbarItem {
-                Picker("ECU", selection: $ecu) {
-                    Text("All ECUs").tag("")
-                    Divider()
-                    ForEach(store.cheats?.ecus ?? [], id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .help("Show the codes of one ECU")
-            }
-        }
         .task { await store.loadCheats() }
+    }
+
+    var filterBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search codes, ECUs, parameters", text: $search)
+                    .textFieldStyle(.plain)
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 7))
+            Picker("ECU", selection: $ecu) {
+                Text("All ECUs").tag("")
+                Divider()
+                ForEach(store.cheats?.ecus ?? [], id: \.self) { Text($0).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .help("Show the codes of one ECU")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    func table(_ rows: [Cheat]) -> some View {
+            Table(rows, selection: $picked) {
+                TableColumn("Code") { c in Text(c.d).lineLimit(1).help(c.d) }.width(min: 200, ideal: 340)
+                TableColumn("ECU") { c in Text(c.ecu).foregroundStyle(.secondary) }.width(min: 70, ideal: 110)
+                TableColumn("Series") { c in Text(c.series).foregroundStyle(.secondary) }.width(min: 50, ideal: 70)
+            }
+            .overlay {
+                if store.cheats == nil { ProgressView("Loading cheat codes…") }
+                else if rows.isEmpty { ContentUnavailableView.search(text: search) }
+            }
     }
 
     @ViewBuilder
