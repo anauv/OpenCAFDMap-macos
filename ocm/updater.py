@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-r"""Definitions updater: get the latest shared definitions (names\, definitions\, data\) from the
-Open CAFD Map GitHub repository without reinstalling.
+r"""Updater for OpenCAFDMap-macos.
 
-    python ocm\updater.py            check: installed vs available version
-    python ocm\updater.py --update   download, verify and install, then re-apply names
+Definitions (names/, definitions/, data/) come from the upstream Open CAFD Map repository (DEFS_REPO), where the
+community collects them, so this macOS port gets every shared name without a new app. New versions of the app
+itself are published as releases of this port (APP_REPO): "Update launcher" opens that release's download page.
+
+    python3 ocm/updater.py            check: installed vs available definitions version
+    python3 ocm/updater.py --update   download, verify and install, then re-apply names
 
 How it works
   - The repo's definitions.json lists the definitions version and a SHA-256 for every shared file
@@ -36,10 +39,12 @@ import defs_manifest as dm  # noqa: E402
 
 # The update source is fixed in code on purpose: it is not a setting, so nothing in config.json (or a
 # tampered settings file) can point OpenLauncher at someone else's repository. Forks change these lines.
-UPDATE_REPO = "shamair28/OpenCAFDMap"
+DEFS_REPO = "shamair28/OpenCAFDMap"             # upstream Open CAFD Map: shared names and definitions
+APP_REPO = "anauv/OpenCAFDMap-macos"            # this macOS port: app releases
+UPDATE_REPO = DEFS_REPO
 UPDATE_BRANCH = "main"
 MAX_ZIP = 300 * 1024 * 1024
-UA = {"User-Agent": "OpenCAFDMap-updater"}
+UA = {"User-Agent": "OpenCAFDMap-macos-updater"}
 
 
 class UpdateError(Exception):
@@ -193,21 +198,11 @@ def update(cfg, out=print):
 
 
 # ------------------------------------------------------------------ launcher (code) updates
-# The launcher itself is updated by the release's own OpenLauncher-Setup.bat, run for THIS install's folder
-# (OCM_SETUP_DIR), so an install in a custom folder is upgraded in place and never duplicated into the default.
-SETUP_URL = f"https://github.com/{UPDATE_REPO}/releases/latest/download/OpenLauncher-Setup.bat"
-KEEP = ("workspace", "config.json")             # what setup keeps on an upgrade (must match OpenLauncher-Setup.bat)
-
-# Release channels, by tag (fixed in code like UPDATE_REPO):
-#   v3.x.y        OpenLauncher v3, the current version: GitHub's "latest" release, built from main
-#   v3.x.y-rc.N   v3 previews: GitHub pre-releases from the v3-testing branch, followed only by preview installs
-#   v2.x.y        OpenLauncher v2 maintenance releases from the v2 branch, never "latest"
-# An install follows the newest release of its own major version (CHANNEL), never GitHub's "latest" release, so
-# v2 stays on v2 and v3 on v3. Setup is always given the exact tag to install. Names (definitions.json) come from
-# main for every version.
-CHANNEL = 3
-PREVIEW_BRANCH = "v3-testing"
-LEGACY_PREVIEW_BRANCHES = ("testing",)          # the v3 preview branch's name before v3.0.0
+# App releases of this port (APP_REPO), by tag: v1.x.y releases, v1.x.y-rc.N pre-releases (previews). An install
+# follows the newest release of its own major version (CHANNEL). Each release carries OpenLauncher-macOS.zip.
+CHANNEL = 1
+PREVIEW_BRANCH = "preview"
+LEGACY_PREVIEW_BRANCHES = ()
 TAG_RE = re.compile(r"^v\d+\.\d+\.\d+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$")   # the only tags setup is given
 
 
@@ -224,22 +219,14 @@ def launcher_blocker(cfg=None):
     """Why this install can't be updated from inside OpenLauncher, or None."""
     if is_git_clone():
         return None if shutil.which("git") else "this is a git clone, but git isn't on PATH"
-    if os.name != "nt":
-        return "macOS: a new launcher version comes as a new OpenLauncher.app (Definition updates work as usual)"
     if launcher_installed() is None:
-        return "source checkout without a VERSION file: install a release to get launcher updates"
-    ws = os.path.normcase(os.path.abspath(config.Paths(cfg or config.load()).workspace))
-    root = os.path.normcase(os.path.abspath(config.ROOT))
-    if ws.startswith(root + os.sep) and ws != os.path.join(root, "workspace"):
-        # setup replaces everything in the install folder except workspace\ and config.json
-        return (f"your workspace ({ws}) is inside the install folder but not named 'workspace'; an update would "
-                "remove it. Move it (Workspace setting) or rename it to 'workspace' first")
+        return "source checkout without a VERSION file: build OpenLauncher.app to get launcher updates"
     return None
 
 
 def releases():
     """[(tag, pre-release?)] of the repository's published releases (newest 100) with a valid tag."""
-    raw = _get(f"https://api.github.com/repos/{UPDATE_REPO}/releases?per_page=100", 8 * 1024 * 1024)
+    raw = _get(f"https://api.github.com/repos/{APP_REPO}/releases?per_page=100", 8 * 1024 * 1024)
     try:
         data = json.loads(raw)
         if not isinstance(data, list):          # e.g. {"message": "API rate limit exceeded ..."}
@@ -294,41 +281,28 @@ def stable_target():
     return newest(CHANNEL, False, rels) or newest(CHANNEL - 1, False, rels)
 
 
-def launcher_update(cfg=None, out=print, version=None):
-    """Download the newest setup script and start it for this install folder, in its own console, to install
-    exactly `version` ('3.0.1', '3.1.0-rc.1'; default: the newest v3 release), which setup gets as OCM_SETUP_TAG.
-    Never "whatever GitHub calls latest". The caller must exit right after: setup replaces the program files
-    (workspace\\ and config.json are kept) and then starts OpenLauncher again."""
-    why = launcher_blocker(cfg)
-    if why:
-        raise UpdateError(why)
+def release_page(version=None):
+    """The download page of an app release (default: the newest one of this install's channel)."""
     version = version or launcher_latest()
     if not version:
-        raise UpdateError("there's no OpenLauncher v3 release to install yet")
+        raise UpdateError("there's no OpenCAFDMap-macos release yet")
     tag = f"v{version.lstrip('v')}"
     if not TAG_RE.match(tag):
         raise UpdateError(f"not a release tag: {tag}")
-    data = _get(SETUP_URL, 1024 * 1024, timeout=60)
-    text = data.decode("utf-8", "replace")
-    if not text.lstrip().lower().startswith("@echo off") or "#PS-START" not in text or f"'{UPDATE_REPO}'" not in text:
-        raise UpdateError("the downloaded setup script doesn't look like OpenLauncher-Setup.bat; nothing was changed")
-    if "OCM_SETUP_TAG" not in text:
-        raise UpdateError("the current setup script can't install a chosen release; nothing was changed")
-    tmp = os.path.join(os.environ.get("TEMP") or config.ROOT, "OpenLauncher-update")
-    os.makedirs(tmp, exist_ok=True)
-    bat = os.path.join(tmp, "OpenLauncher-Setup.bat")
-    with open(bat, "wb") as f:
-        f.write(data)
-    env = dict(os.environ, OCM_SETUP_DIR=config.ROOT, OCM_SETUP_QUIET="1", OCM_SETUP_NO_SHORTCUTS="1")
-    for k in ("OCM_SETUP_ZIP", "OCM_SETUP_NO_LAUNCH", "OCM_SETUP_TAG"):
-        env.pop(k, None)
-    if tag:
-        env["OCM_SETUP_TAG"] = tag
-    # wait ~2 s for OpenLauncher to close, run setup; keep the window open only if it failed
-    # (a string, not a list: cmd /s /c strips only the outer quotes, Python's list quoting would break it)
-    cmd = f'cmd /s /c "ping -n 3 127.0.0.1 >nul & call "{bat}" || pause"'
-    subprocess.Popen(cmd, env=env, cwd=tmp, creationflags=subprocess.CREATE_NEW_CONSOLE)
-    out(f"Installing OpenLauncher {tag or 'latest release'} in {config.ROOT}; it restarts when setup is done.")
+    return f"https://github.com/{APP_REPO}/releases/tag/{tag}"
+
+
+def launcher_update(cfg=None, out=print, version=None):
+    """macOS: open the release's download page. The new OpenLauncher.app replaces the old one (drag it to
+    Applications); settings, workspace and definitions in ~/Library/Application Support/OpenLauncher are kept."""
+    why = launcher_blocker(cfg)
+    if why:
+        raise UpdateError(why)
+    url = release_page(version)
+    import webbrowser
+    webbrowser.open(url)
+    out(f"Opened {url}: download OpenLauncher-macOS.zip and replace OpenLauncher.app with the new one.")
+    return url
 
 
 # ------------------------------------------------------------------ git clone updates

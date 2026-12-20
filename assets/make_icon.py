@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws OpenLauncher's icon: E-Sys's trimmed "." names (white dots) turning into readable labels
-(teal bars). Writes assets/openlauncher.png (256 px) and assets/openlauncher.ico (16-256 px).
+(teal bars). Writes assets/openlauncher.png (256 px) (the app icon is made from it by macos/build_app.sh).
 
     python assets/make_icon.py
 """
@@ -43,11 +43,7 @@ def draw():
 def main():
     big = draw()
     big.resize((256, 256), Image.LANCZOS).save(os.path.join(HERE, "openlauncher.png"), optimize=True)
-    sizes = [16, 24, 32, 48, 64, 128, 256]
-    frames = [big.resize((n, n), Image.LANCZOS) for n in sizes]
-    frames[-1].save(os.path.join(HERE, "openlauncher.ico"), sizes=[(n, n) for n in sizes],
-                    append_images=frames[:-1])
-    print("wrote openlauncher.png and openlauncher.ico")
+    print("wrote openlauncher.png")
 
 
 if __name__ == "__main__":

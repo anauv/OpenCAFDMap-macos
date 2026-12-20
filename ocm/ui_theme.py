@@ -1,5 +1,4 @@
 """OpenLauncher's dark theme: plain tkinter / ttk (no extra packages), dark surfaces with red accents."""
-import ctypes
 import sys
 import tkinter as tk
 from tkinter import font as tkfont
@@ -25,35 +24,17 @@ C = {
 
 
 def fonts(root):
-    if sys.platform == "darwin":   # Tk on macOS: 72 dpi points, so Windows' 10 pt is too small
-        fam, mono, k = "Helvetica Neue", "Menlo", 3
-        return {
-            "body": (fam, 10 + k), "small": (fam, 9 + k), "bold": (fam, 10 + k, "bold"), "title": (fam, 22, "bold"),
-            "h2": (fam, 15, "bold"), "stat": (fam, 18, "bold"), "big": (fam, 16, "bold"), "mono": (mono, 11),
-            "brand": (fam, 17, "bold"),
-        }
-    fam = "Segoe UI" if "Segoe UI" in tkfont.families(root) else "TkDefaultFont"
-    mono = next((m for m in ("Cascadia Mono", "Consolas", "Courier New") if m in tkfont.families(root)), "TkFixedFont")
+    """macOS: Tk uses 72 dpi points, so sizes are larger than the Windows original's."""
+    fam, mono = "Helvetica Neue", "Menlo"
     return {
-        "body": (fam, 10), "small": (fam, 9), "bold": (fam, 10, "bold"), "title": (fam, 18, "bold"),
-        "h2": (fam, 12, "bold"), "stat": (fam, 15, "bold"), "big": (fam, 13, "bold"), "mono": (mono, 9),
-        "brand": (fam, 14, "bold"),
+        "body": (fam, 13), "small": (fam, 12), "bold": (fam, 13, "bold"), "title": (fam, 22, "bold"),
+        "h2": (fam, 15, "bold"), "stat": (fam, 18, "bold"), "big": (fam, 16, "bold"), "mono": (mono, 11),
+        "brand": (fam, 17, "bold"),
     }
 
 
 def dark_titlebar(win):
-    """Windows 10/11: ask DWM for a dark title bar (no effect elsewhere)."""
-    if sys.platform != "win32":
-        return
-    try:
-        win.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
-        on = ctypes.c_int(1)
-        for attr in (20, 19):   # DWMWA_USE_IMMERSIVE_DARK_MODE (20; 19 on early Windows 10 builds)
-            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(on), ctypes.sizeof(on)) == 0:
-                break
-    except Exception:  # noqa: BLE001 - purely cosmetic
-        pass
+    """Kept for the callers (a Windows title-bar setting in the original); macOS follows its own appearance."""
 
 
 def _checkbox_images(root):

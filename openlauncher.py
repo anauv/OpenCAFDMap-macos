@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""OpenLauncher (Open CAFD Map): set your paths, build the definitions, start E-Sys with labels, or open
-the BimmerCode Backup Editor. Start it with OpenLauncher.bat (or: pythonw openlauncher.py)."""
+"""OpenLauncher for macOS (OpenCAFDMap-macos): set your paths, build the definitions, start E-Sys with labels, or
+open the BimmerCode Backup Editor. Start it with OpenLauncher.app (or: python3 openlauncher.py).
+
+An unofficial macOS port of OpenLauncher from Open CAFD Map (github.com/shamair28/OpenCAFDMap, MIT)."""
 import glob
 import os
 import queue
@@ -24,14 +26,10 @@ import appicon  # noqa: E402
 import ui_theme as ui  # noqa: E402
 
 FIELDS = [  # key, label, kind, help
-    ("esys_dir", "E-Sys folder", "dir", "contains E-Sys.bat, jre\\ and lib\\" if os.name == "nt" else
-     "your Windows E-Sys folder (contains E-Sys.bat and lib/); its Windows jre/ isn't used"),
-] + ([] if os.name == "nt" else [
+    ("esys_dir", "E-Sys folder", "dir", "an E-Sys folder copied from Windows (contains E-Sys.bat and lib/)"),
     ("esys_data_dir", "E-Sys data folder", "dir",
-     "E-Sys's Path.Home on this Mac (CAF, FA, SVT, ...); Esys.properties still has Windows paths"),
-]) + [
-    ("psdzdata_dir", "psdzdata folder", "dir", "empty = the one E-Sys is set up with" if os.name == "nt" else
-     "the psdzdata folder on this Mac"),
+     "E-Sys's data folder on this Mac (CAF, FA, SVT, ...): Esys.properties still has Windows paths"),
+    ("psdzdata_dir", "psdzdata folder", "dir", "the psdzdata folder on this Mac"),
     ("series", "Main series", "series",
      "Your car's main series (F030 for an F82). Value labels and their option codes are worked out for it; names "
      "don't depend on it. Not the E-Sys target: see the lookup below"),
@@ -76,7 +74,7 @@ pythonw = esys.pythonw
 class OpenLauncher(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(f"OpenLauncher {VERSION} - Open CAFD Map".replace("  ", " "))
+        self.title(f"OpenLauncher {VERSION} for macOS".replace("  ", " "))
         appicon.apply(self)
         # 1120x780 where it fits; on a smaller screen, as big as the screen allows (the pages scroll)
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
@@ -144,10 +142,10 @@ class OpenLauncher(tk.Tk):
                 w.bind("<Enter>", lambda e: lt.configure(style="SideLinkHover.TLabel"))
                 w.bind("<Leave>", lambda e: lt.configure(style="SideLink.TLabel"))
 
-        side_link("github-16.png", updater.UPDATE_REPO, f"https://github.com/{updater.UPDATE_REPO}", (6, 4))
-        side_link("kofi-16.png", "Top up my gas tank on Ko-fi?", "https://ko-fi.com/shamair", (0, 10))
-        ttk.Label(foot, text="OpenLauncher is free. If you paid for it, ask for a refund and download the verified "
-                             "release from GitHub.", style="SideNote.TLabel", wraplength=196,
+        side_link("github-16.png", updater.APP_REPO, f"https://github.com/{updater.APP_REPO}", (6, 4))
+        side_link("github-16.png", "Based on Open CAFD Map", f"https://github.com/{updater.DEFS_REPO}", (0, 10))
+        ttk.Label(foot, text="Unofficial macOS port, free and open source (MIT). Names and definitions come from "
+                             "the Open CAFD Map community.", style="SideNote.TLabel", wraplength=196,
                   justify="left").pack(anchor="w")
         tk.Frame(self, bg=C["border"], width=1).pack(side="left", fill="y")
 
@@ -270,10 +268,10 @@ class OpenLauncher(tk.Tk):
         sr.pack(anchor="w", pady=(8, 0))
         if updater.is_preview():
             self.btn_stable = ttk.Button(sr, text="Back to stable", style="Ghost.TButton", command=self.back_to_stable)
-            note = "You're on the v3 preview"
+            note = "You're on a preview version"
         else:
             self.btn_stable = ttk.Button(sr, text="Try the preview", style="Ghost.TButton", command=self.try_preview)
-            note = "Test the next v3 version early; Back to stable returns any time"
+            note = "Test the next version early; Back to stable returns any time"
         self.btn_stable.pack(side="left")
         ttk.Label(sr, text=note, style="CardMuted.TLabel").pack(side="left", padx=10)
         self.set_launcher_state("check")
@@ -284,7 +282,7 @@ class OpenLauncher(tk.Tk):
         for text, cmd in (("Workspace", lambda: self.open_dir(config.paths().workspace)),
                           ("Names", lambda: self.open_dir(config.NAMES)),
                           ("Logs", lambda: self.open_dir(config.paths().logs)),
-                          ("Desktop shortcut", self.make_shortcut))[:4 if os.name == "nt" else 3]:
+                          ):
             ttk.Button(fo, text=text, style="Ghost.TButton", command=cmd).pack(side="left", padx=(0, 6))
         # latest log line, shortened to the space left of the folder buttons (full text: Activity page)
         self.last_line = tk.StringVar(value="Ready.")
@@ -317,7 +315,7 @@ class OpenLauncher(tk.Tk):
             m.add_checkbutton(label=f"{label}    –  {hlp}", variable=self.opt_vars[key],
                               command=lambda k=key: self._set_option(k))
         m.add_separator()
-        m.add_checkbutton(label="Clean boot (troubleshooting)    –  start your E-Sys.bat as it is, "
+        m.add_checkbutton(label="Clean boot (troubleshooting)    –  E-Sys.bat's recipe as it is, "
                                 "no OpenLauncher features", variable=self.opt_vars["launch_clean"],
                           command=lambda: self._set_option("launch_clean"))
         m.add_separator()
@@ -352,7 +350,7 @@ class OpenLauncher(tk.Tk):
             self.opt_menu.entryconfigure(i, state="disabled" if dis else "normal")
         off = esys.options_off(state)
         if clean:
-            self.opt_summary.configure(text="Clean boot: E-Sys.bat as it is, no OpenLauncher features",
+            self.opt_summary.configure(text="Clean boot: E-Sys.bat's recipe as it is, no OpenLauncher features",
                                        style="StatWarn.TLabel")
         elif off:
             self.opt_summary.configure(text="Off: " + ", ".join(off), style="StatWarn.TLabel")
@@ -410,7 +408,7 @@ class OpenLauncher(tk.Tk):
         chassis = ttk.Combobox(row, values=list(CHASSIS_TARGET), state="readonly", width=12)
         chassis.pack(side="left")
         target_help = ttk.Label(row, text=("Choose your chassis code" if CHASSIS_TARGET else
-                                           "No chassis list yet: Check for updates brings data\\fa"),
+                                           "No chassis list yet: Check for updates brings data/fa"),
                                 style="CardMuted.TLabel", wraplength=620, justify="left")
         target_help.pack(side="left", padx=(12, 0))
         chassis.bind("<<ComboboxSelected>>",
@@ -595,7 +593,7 @@ class OpenLauncher(tk.Tk):
         changed = updater.local_changes()
         if changed and not messagebox.askyesno(
                 "Update definitions", f"You changed or added {len(changed)} file(s) in names/definitions/data "
-                                      f"(e.g. {changed[0]}).\nThey will be backed up to workspace\\backups and "
+                                      f"(e.g. {changed[0]}).\nThey will be backed up to workspace/backups and "
                                       "replaced by the published versions. Continue?"):
             return
         self._lock(True)
@@ -733,27 +731,20 @@ class OpenLauncher(tk.Tk):
             return
         new = self.launcher_new
         self._install_release("Update launcher", f"OpenLauncher v{new}" if new else "the latest release",
-                              "Update now?", version=new)
+                              "Open the download page?", version=new)
 
     def _install_release(self, title, what, question, version=None, extra=""):
-        """Confirm, back up edited shared files, then run setup for this folder (latest release, or version)."""
-        changed = updater.local_changes()
-        note = (f"\n\nYou changed or added {len(changed)} file(s) in names/definitions/data (e.g. {changed[0]}); "
-                "setup replaces those folders, so they are backed up to workspace\\backups first." if changed else "")
+        """macOS: open the download page of the release; the user replaces OpenLauncher.app with the new one."""
         if not messagebox.askyesno(
-                title, f"OpenLauncher closes and {what} is installed into\n{ROOT}\n"
-                       "Your workspace and settings are kept. OpenLauncher starts again when it's done."
-                       + extra + note + "\n\n" + question):
+                title, f"{what} is downloaded from GitHub as a new OpenLauncher.app.\n\nThe download page opens in "
+                       "your browser. Quit OpenLauncher (and E-Sys), then replace OpenLauncher.app in Applications "
+                       "with the new one. Your settings, workspace and definitions are kept."
+                       + extra + "\n\n" + question):
             return
         try:
-            if changed:
-                bdir = updater.backup_local_changes(changed, "launcher-update")
-                self.write(f"Backed up {len(changed)} edited file(s) to {bdir}")
             updater.launcher_update(self.cfg, self.write, version=version)
         except (updater.UpdateError, OSError) as e:
             messagebox.showerror(title, str(e))
-            return
-        self.after(300, self.destroy)
 
     def try_preview(self):
         """Updates > Try the preview (stable v3 installs): the newest v3 pre-release if it's newer than this
@@ -764,7 +755,7 @@ class OpenLauncher(tk.Tk):
         back = "\n\nTo come back: Updates > Back to stable (installs the newest stable release)."
         if updater.is_git_clone():
             if messagebox.askyesno(
-                    title, f"This switches the git clone in\n{ROOT}\nto the {updater.PREVIEW_BRANCH} branch (v3 "
+                    title, f"This switches the git clone in\n{ROOT}\nto the {updater.PREVIEW_BRANCH} branch ("
                            "preview) and restarts OpenLauncher. Uncommitted changes are saved to a git stash and local "
                            "commits to a backup branch first. Your workspace and config.json are not touched."
                            + back + "\n\nSwitch now?"):
@@ -978,21 +969,6 @@ class OpenLauncher(tk.Tk):
         subprocess.Popen([pythonw(), os.path.join(ROOT, "ocm", "bc_gui.py")], cwd=ROOT)
         self.write("BimmerCode Backup Editor started.")
 
-    def make_shortcut(self):
-        """OpenLauncher.lnk on the desktop, with the OpenLauncher icon (a .bat can't have one)."""
-        ps = ("$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell)"
-              ".CreateShortcut((Join-Path $d 'OpenLauncher.lnk')); $s.TargetPath=$env:OCM_T; "
-              "$s.Arguments='\"'+$env:OCM_A+'\"'; $s.WorkingDirectory=$env:OCM_W; $s.IconLocation=$env:OCM_I; "
-              "$s.Description='OpenLauncher - Open CAFD Map'; $s.Save(); Write-Output (Join-Path $d 'OpenLauncher.lnk')")
-        env = dict(os.environ, OCM_T=pythonw(), OCM_A=os.path.join(ROOT, "openlauncher.py"), OCM_W=ROOT,
-                   OCM_I=appicon.ICO)
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], env=env,
-                           capture_output=True, text=True, creationflags=esys.NO_WINDOW)
-        if r.returncode == 0:
-            self.write(f"Shortcut created: {r.stdout.strip()}")
-        else:
-            messagebox.showerror("Desktop shortcut", r.stderr.strip() or "could not create the shortcut")
-
     def open_dir(self, path):
         os.makedirs(path, exist_ok=True)
         config.open_path(path)
@@ -1004,16 +980,10 @@ def esys_ready(cfg):
 
 
 def esys_running():
-    if os.name != "nt":   # E-Sys = a java process with E-Sys's main class or our bootstrap.js
-        try:
-            r = subprocess.run(["pgrep", "-f", "com.bmw.esys.gui|esys/bootstrap.js"], capture_output=True, timeout=10)
-            return r.returncode == 0
-        except Exception:  # noqa: BLE001
-            return False
+    """E-Sys = a java process with E-Sys's main class or our bootstrap.js."""
     try:
-        out = subprocess.run(["tasklist", "/V", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq javaw.exe"],
-                             capture_output=True, text=True, creationflags=esys.NO_WINDOW, timeout=15).stdout
-        return "E-Sys" in out
+        r = subprocess.run(["pgrep", "-f", "com.bmw.esys.gui|esys/bootstrap.js"], capture_output=True, timeout=10)
+        return r.returncode == 0
     except Exception:  # noqa: BLE001
         return False
 

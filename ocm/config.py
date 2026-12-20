@@ -7,7 +7,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_FILE = os.path.join(ROOT, "config.json")
@@ -17,9 +16,9 @@ CONTRIB = os.path.join(ROOT, "definitions")   # contributed XMLs: CafdDefinition
 ESYS_SCRIPTS = os.path.join(ROOT, "esys")
 
 DEFAULTS = {
-    "esys_dir": "",              # E-Sys install folder (contains E-Sys.bat, jre\, lib\); on a Mac: the Windows E-Sys folder
-    "esys_data_dir": "",         # macOS/Linux: E-Sys's data folder (Path.Home; Esys.properties has Windows paths)
-    "java_home": "",             # macOS/Linux: Java 11-14 with JavaFX ("" = the one bundled in OpenLauncher.app)
+    "esys_dir": "",              # E-Sys folder copied from Windows (contains E-Sys.bat, lib/)
+    "esys_data_dir": "",         # E-Sys's data folder on this Mac (Path.Home; Esys.properties has Windows paths)
+    "java_home": "",             # Java 11-14 with JavaFX ("" = the one bundled in OpenLauncher.app)
     "psdzdata_dir": "",          # optional override; default = Path.PsdzHome from E-Sys's Esys.properties
     "series": "G020",            # main series to build, not the E-Sys connection target
     "workspace": "",             # where the DB, decrypted cache, definitions, logs go (default: <repo>\workspace)
@@ -115,39 +114,31 @@ def _is_win_path(p):
 
 
 def native(p):
-    """A path from E-Sys's settings, or '' on macOS/Linux when it is a Windows path (C:\\Data) that can't exist here."""
-    return "" if os.name != "nt" and _is_win_path(p) else (p or "")
+    """A path from E-Sys's settings, or '' when it is a Windows path (C:\\Data) that can't exist on a Mac."""
+    return "" if _is_win_path(p) else (p or "")
 
 
 def esys_home(cfg):
-    """E-Sys's data folder (Path.Home: CAF, FA, SVT, ...). macOS/Linux: esys_data_dir from Settings first."""
-    if os.name != "nt" and cfg.get("esys_data_dir"):
+    """E-Sys's data folder (Path.Home: CAF, FA, SVT, ...): esys_data_dir from Settings first."""
+    if cfg.get("esys_data_dir"):
         return cfg["esys_data_dir"]
     return native(esys_properties(cfg).get("Path.Home", ""))
 
 
 def open_path(path):
-    """Show a folder or file in Explorer / Finder."""
-    if os.name == "nt":
-        os.startfile(path)
-    else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+    """Show a folder or file in Finder."""
+    subprocess.Popen(["open", path])
 
 
 def guess_esys_dir():
-    if os.name != "nt":
-        home = os.path.expanduser("~")
-        pats = [os.path.join(b, p) for b in (home, os.path.join(home, "Applications"), "/Applications",
-                                             os.path.join(home, "Documents"), os.path.join(home, "Downloads"))
-                for p in ("E-Sys*", "ESG/E-Sys*", "EC-Apps/E-Sys*", "*esys*/E-Sys*", "*E-Sys*/E-Sys*")]
-        for pat in pats:
-            for d in sorted(glob.glob(pat), reverse=True):
-                if os.path.isfile(os.path.join(d, "lib", "esysGui.jar")):
-                    return d
-        return ""
-    for pat in (r"C:\EC-Apps\ESG\E-Sys", r"C:\EC-Apps\E-Sys*", r"C:\ESG\E-Sys*", r"C:\Program Files*\E-Sys*"):
+    """An E-Sys folder copied from Windows in one of the usual places on a Mac."""
+    home = os.path.expanduser("~")
+    pats = [os.path.join(b, p) for b in (home, os.path.join(home, "Applications"), "/Applications",
+                                         os.path.join(home, "Documents"), os.path.join(home, "Downloads"))
+            for p in ("E-Sys*", "ESG/E-Sys*", "EC-Apps/E-Sys*", "*esys*/E-Sys*", "*E-Sys*/E-Sys*")]
+    for pat in pats:
         for d in sorted(glob.glob(pat), reverse=True):
-            if os.path.exists(os.path.join(d, "E-Sys.bat")) and os.path.isdir(os.path.join(d, "lib")):
+            if os.path.isfile(os.path.join(d, "lib", "esysGui.jar")):
                 return d
     return ""
 
@@ -169,7 +160,7 @@ def psdzdata_dir(cfg):
     if cfg.get("psdzdata_dir"):
         return cfg["psdzdata_dir"]
     home = native(esys_properties(cfg).get("Path.PsdzHome", ""))
-    if not home and os.name != "nt":
+    if not home:
         home = cfg.get("esys_data_dir") or ""
     return os.path.join(home, "psdzdata") if home else ""
 

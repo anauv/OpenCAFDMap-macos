@@ -4,13 +4,15 @@
 #   - Azul Zulu 11 JRE with JavaFX (open source, GPLv2+CE): E-Sys needs Java 11-14 (Nashorn) and JavaFX;
 #     the Windows jre\ inside an E-Sys folder can't run on a Mac and is not used
 #   - a standalone CPython with tkinter (python-build-standalone, open source)
-# Run: macos/build_app.sh [output folder]   (default: dist/)
+# Run: macos/build_app.sh [output folder] [version]   (defaults: dist/, the latest git tag)
 # E-Sys itself is NOT included: in the app you pick your (Windows) E-Sys folder, e.g. "E-Sys 22.06".
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$(dirname "$HERE")"
 OUT="${1:-$SRC/dist}"
+VER="${2:-$(git -C "$SRC" describe --tags --abbrev=0 2>/dev/null || echo 1.0.0)}"
+VER="${VER#v}"
 ARCH="$(uname -m)"                       # arm64 or x86_64
 case "$ARCH" in arm64) ZARCH=aarch64; PARCH=aarch64 ;; x86_64) ZARCH=x64; PARCH=x86_64 ;; *) echo "unsupported $ARCH"; exit 1 ;; esac
 CACHE="$SRC/macos/.cache"; mkdir -p "$CACHE" "$OUT"
@@ -71,9 +73,11 @@ tar -xzf "$PTAR" -C "$R"          # -> $R/python
 "$R/python/bin/python3" -c "import tkinter, sqlite3, ssl; print('python', tkinter.TkVersion)"
 
 # OpenLauncher itself (no git history, caches, workspace or local config)
-rsync -a --exclude .git --exclude workspace --exclude config.json --exclude dist --exclude 'macos/.cache' \
+rsync -a --exclude .git --exclude .github --exclude tests --exclude workspace --exclude config.json --exclude dist \
+      --exclude 'macos/.cache' \
       --exclude '__pycache__' --exclude '*.pyc' "$SRC/" "$R/app/"
 date -u +%Y%m%d%H%M%S > "$R/app/.app_build"
+echo "$VER" > "$R/app/VERSION"
 
 # icon
 ICONSET="$CACHE/OpenLauncher.iconset"; rm -rf "$ICONSET"; mkdir -p "$ICONSET"
@@ -84,7 +88,6 @@ done
 iconutil -c icns "$ICONSET" -o "$R/OpenLauncher.icns"
 
 cp "$HERE/OpenLauncher.sh" "$APP/Contents/MacOS/OpenLauncher"; chmod +x "$APP/Contents/MacOS/OpenLauncher"
-VER="$(cat "$SRC/VERSION" 2>/dev/null || echo 0.0.0)"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -95,7 +98,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>OpenLauncher</string>
   <key>CFBundleIconFile</key><string>OpenLauncher</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${VER#v}</string>
+  <key>CFBundleShortVersionString</key><string>$VER</string>
   <key>CFBundleVersion</key><string>$(cat "$R/app/.app_build")</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>

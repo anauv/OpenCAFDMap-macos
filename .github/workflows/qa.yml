@@ -1,17 +1,14 @@
 name: QA
-# Regression tests (tests/): BimmerCode backups (iOS .cod, Android .dat) and the definitions the Backup Editor builds
-# from them. Synthetic fixtures only: no E-Sys, psdzdata or real backup needed.
+# Regression tests (tests/) on macOS: BimmerCode backups (iOS .cod, Android .dat), the definitions the Backup Editor
+# builds from them, and the macOS launch recipe. Synthetic fixtures only: no E-Sys, psdzdata or real backup needed.
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["ocm/**", "esys/**", "tests/**", "openlauncher.py", "names/**", "definitions/**", "data/**",
-            ".github/workflows/qa.yml"]
   push:
-    paths: ["ocm/**", "esys/**", "tests/**", "openlauncher.py", "names/**", "definitions/**", "data/**",
-            ".github/workflows/qa.yml"]
+    branches: [main]
 jobs:
   tests:
-    runs-on: windows-latest
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,3 +18,5 @@ jobs:
         run: python -W error::SyntaxWarning -m compileall -q ocm tests openlauncher.py
       - name: Regression tests
         run: python -m unittest discover -s tests -v
+      - name: Shell scripts
+        run: bash -n macos/build_app.sh && bash -n macos/OpenLauncher.sh
