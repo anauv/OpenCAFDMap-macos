@@ -6,7 +6,9 @@ Every line on stdout is a JSON object: {"msg": "..."} while it works, then {"res
     backend.py state                         E-Sys and psdzdata lists, the choice, advice, settings, versions
     backend.py select-esys PATH | select-psdz PATH
     backend.py import SRC                    folder, archive or Windows installer -> E-Sys list
-    backend.py add-psdz PATH                 psdzdata folder (where it is) or archive (unpacked into OpenLauncher's folder)
+    backend.py add-psdz PATH [--to STORE]    psdzdata folder or archive -> copied into OpenLauncher's psdzdata folder
+                                             (STORE from drives; default ~/OpenLauncher/psdzdata)
+    backend.py drives                        where psdzdata can go: this Mac and connected drives
     backend.py remove-esys PATH [--trash] | remove-psdz PATH
     backend.py set KEY JSON                  a setting (launch_labels, launch_mac_dialogs, ..., esys_language)
     backend.py data-dir PATH                 E-Sys's data folder
@@ -126,6 +128,8 @@ def main(argv):
         raise SystemExit(__doc__)
     cmd, args = argv[0], argv[1:]
     cfg = config.load()
+    if installs.migrate(cfg):                 # imports from before rc.11 move to ~/OpenLauncher
+        config.save(cfg)
     if cmd == "state":
         return state(cfg)
     if cmd in ("select-esys", "select-psdz"):
@@ -136,6 +140,8 @@ def main(argv):
         cfg[key] = args[0]
         config.save(cfg)
         return state(cfg)
+    if cmd == "drives":
+        return installs.drives()
     if cmd in ("import", "add-psdz"):
         try:
             if cmd == "import":
@@ -143,7 +149,8 @@ def main(argv):
                 cfg["esys_dir"] = added[0]
                 names = [installs.esys_entry(a)["name"] for a in added]
             else:
-                added = installs.import_psdz(cfg, args[0], out=say)
+                store = args[args.index("--to") + 1] if "--to" in args else None
+                added = installs.import_psdz(cfg, args[0], out=say, store=store)
                 cfg["psdzdata_dir"] = added[0]
                 names = [installs.psdz_entry(a)["name"] for a in added]
         except installs.ImportFailed as e:

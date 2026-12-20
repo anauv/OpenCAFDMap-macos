@@ -23,8 +23,12 @@ import config
 import esys
 
 SUPPORT = os.path.expanduser("~/Library/Application Support/OpenLauncher")
-ESYS_STORE = os.path.join(SUPPORT, "E-Sys")       # imported E-Sys versions (folders, archives, installers)
-PSDZ_STORE = os.path.join(SUPPORT, "psdzdata")     # psdzdata unpacked from archives
+HOME_STORE = os.path.expanduser("~/OpenLauncher")  # OpenLauncher's own folder in your home folder
+ESYS_STORE = os.path.join(HOME_STORE, "E-Sys")     # every imported E-Sys (folder, archive or installer)
+PSDZ_STORE = os.path.join(HOME_STORE, "psdzdata")  # imported psdzdata on this Mac; on another drive:
+STORE_NAME = "OpenLauncher"                        #   <drive>/OpenLauncher/psdzdata
+OLD_STORES = (os.path.join(SUPPORT, "E-Sys"), os.path.join(SUPPORT, "psdzdata"))   # before 1.0.0-rc.11
+VOLUMES = "/Volumes"
 # What an E-Sys and a psdzdata need to work; adding one that lacks any of these is refused.
 ESYS_REQUIRED = ("lib/esysGui.jar", "lib/PsdZ/", "lib/3rd-party/", "config/Esys.properties")
 PSDZ_REQUIRED = ("mainseries/*", "swe/cafd/*", "mapping/")
@@ -122,7 +126,7 @@ def esys_entry(path, how=""):
         m = re.search(r"(\d+(?:\.\d+)+)", os.path.basename(path.rstrip("/")))
         ver = m.group(1) if m else ""
     year, label, approx = release(path, ver) if is_esys(path) else (release("", ver) if ver else (0.0, "unknown", True))
-    managed = _real(path).startswith(_real(ESYS_STORE) + os.sep)
+    managed = _under(path, ESYS_STORE)
     return {"path": path, "version": ver, "name": f"E-Sys {ver}" if ver else os.path.basename(path.rstrip("/")),
             "ok": ok, "year": year, "released": label, "approx": approx, "managed": managed,
             "how": how or ("Imported" if managed else "Folder"),
@@ -170,6 +174,44 @@ def remove_esys(cfg, path, trash=False):
         cfg["esys_dir"] = ""
     if trash and os.path.exists(path):
         move_to_trash(path)
+
+
+def _under(path, root):
+    return bool(path) and _real(path).startswith(_real(root) + os.sep)
+
+
+def migrate(cfg):
+    """Moves E-Sys and psdzdata imported by earlier versions (in ~/Library/Application Support/OpenLauncher) into
+    ~/OpenLauncher and points the settings at the new place. Returns True if anything moved."""
+    moved = {}
+    for old, new in zip(OLD_STORES, (ESYS_STORE, PSDZ_STORE)):
+        if not os.path.isdir(old):
+            continue
+        for name in os.listdir(old):
+            src = os.path.join(old, name)
+            if name.startswith(".") or not os.path.isdir(src):
+                continue
+            os.makedirs(new, exist_ok=True)
+            dest = _unique(os.path.join(new, name))
+            shutil.move(src, dest)
+            moved[src] = dest
+        try:
+            shutil.rmtree(old) if not [n for n in os.listdir(old) if not n.startswith(".")] else None
+        except OSError:
+            pass
+    if not moved:
+        return False
+
+    def fix(p):
+        for a, b in moved.items():
+            if p and (p == a or p.startswith(a + os.sep)):
+                return b + p[len(a):]
+        return p
+    for k in ("esys_dir", "psdzdata_dir"):
+        cfg[k] = fix(cfg.get(k) or "")
+    for k in ("esys_installs", "esys_hidden", "psdz_dirs", "psdz_hidden"):
+        cfg[k] = [fix(p) for p in cfg.get(k) or []]
+    return True
 
 
 def move_to_trash(path):
@@ -250,7 +292,7 @@ def import_source(cfg, src, out=print):
             if miss:
                 raise ImportFailed(f"{os.path.basename(r)} isn't a complete E-Sys. Missing: {', '.join(miss)}.")
             e = esys_entry(r)
-            if _real(r).startswith(_real(ESYS_STORE) + os.sep):
+            if _under(r, ESYS_STORE):
                 added.append(r)
                 continue
             same = [p for p in glob.glob(os.path.join(ESYS_STORE, "E-Sys *")) if esys_entry(p)["version"] == e["version"]]
@@ -261,8 +303,7 @@ def import_source(cfg, src, out=print):
             os.makedirs(ESYS_STORE, exist_ok=True)
             dest = _unique(os.path.join(ESYS_STORE, e["name"]))
             out(f"Copying {e['name']} into OpenLauncher's E-Sys folder...")
-            shutil.copytree(r, dest + ".part", symlinks=True)
-            os.replace(dest + ".part", dest)
+            _copy_tree(r, dest, out, e["name"])
             cfg["esys_installs"] = [p for p in cfg.get("esys_installs") or [] if _real(p) != _real(r)]
             cfg.setdefault("esys_hidden", []).append(r)      # the original stays on disk, the list shows the copy
             added.append(dest)
@@ -346,11 +387,14 @@ def psdz_entry(path):
     return {"path": path, "version": ver, "kind": kind, "name": f"PSdZData {ver}" if ver else "psdzdata",
             "ok": ok, "year": year, "until": until or "unknown",
             "problem": "" if ok else ("Folder not found" if not os.path.isdir(path) else "Missing " + ", ".join(miss)),
-            "managed": _real(path).startswith(_real(PSDZ_STORE) + os.sep)}
+            "managed": is_psdz_store_path(path), "drive": drive_name(path)}
 
 
 def psdz_list(cfg):
     paths = list(cfg.get("psdz_dirs") or [])
+    for d in drives():
+        if os.path.isdir(d["store"]):
+            paths += sorted(os.path.join(d["store"], n) for n in os.listdir(d["store"]) if not n.startswith("."))
     cur = config.psdzdata_dir(cfg)
     if cur:
         paths.append(cur)
@@ -363,6 +407,98 @@ def psdz_list(cfg):
         seen.add(r)
         out.append(psdz_entry(p))
     return out
+
+
+def _volume_root(path):
+    r, vols = _real(path), _real(VOLUMES)
+    if r.startswith(vols + os.sep):
+        return os.path.join(vols, r[len(vols) + 1:].split(os.sep)[0])
+    return ""
+
+
+def drive_name(path):
+    v = _volume_root(path)
+    return os.path.basename(v) if v else "This Mac"
+
+
+def is_psdz_store_path(path):
+    """In OpenLauncher's psdzdata folder: ~/OpenLauncher/psdzdata or <drive>/OpenLauncher/psdzdata."""
+    if _under(path, PSDZ_STORE):
+        return True
+    v = _volume_root(path)
+    return bool(v) and _under(path, os.path.join(v, STORE_NAME, "psdzdata"))
+
+
+def drives():
+    """Where imported psdzdata can go: this Mac (your home folder) and every connected drive you can write to
+    (SD card, USB or external disk). [{name, path, store, free, total, home}]"""
+    out = []
+    def add(name, root, store, home):
+        try:
+            st = shutil.disk_usage(root)
+        except OSError:
+            return
+        out.append({"name": name, "path": root, "store": store, "free": st.free, "total": st.total, "home": home})
+    add("This Mac", os.path.expanduser("~"), PSDZ_STORE, True)
+    boot = os.stat("/").st_dev
+    try:
+        names = sorted(os.listdir(VOLUMES))
+    except OSError:
+        names = []
+    for n in names:
+        v = os.path.join(VOLUMES, n)
+        try:
+            if n.startswith(".") or not os.path.isdir(v) or os.path.islink(v) or os.stat(v).st_dev == boot:
+                continue
+        except OSError:
+            continue
+        if not os.access(v, os.W_OK):
+            continue
+        add(n, v, os.path.join(v, STORE_NAME, "psdzdata"), False)
+    return out
+
+
+def _size(path):
+    total = 0
+    for root, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(root, f)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def _gb(n):
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{max(n / 1e6, 0.1):.0f} MB" if n >= 1e6 else f"{n / 1e3:.0f} KB"
+
+
+def _room(store, need):
+    """True if `need` bytes fit on the drive of `store`, keeping 2% of the drive (at most 1 GB) free."""
+    st = shutil.disk_usage(store)
+    return need <= st.free - min(1e9, st.total * 0.02), st.free
+
+
+def _copy_tree(src, dest, out, what):
+    """copytree with a progress line every 5%; copies to dest.part first, so a stopped copy is never listed."""
+    total = max(_size(src), 1)
+    done, step = [0], [0]
+
+    def copy(a, b):
+        shutil.copy2(a, b)
+        done[0] += os.path.getsize(b)
+        pct = done[0] * 100 // total
+        if pct >= step[0] + 5:
+            step[0] = pct - pct % 5
+            out(f"Copying {what}: {pct}% ({_gb(done[0])} of {_gb(total)})")
+    part = dest + ".part"
+    shutil.rmtree(part, ignore_errors=True)
+    try:
+        shutil.copytree(src, part, symlinks=True, copy_function=copy)
+    except BaseException:
+        shutil.rmtree(part, ignore_errors=True)
+        raise
+    os.replace(part, dest)
 
 
 def find_psdz(path, depth=3):
@@ -400,21 +536,67 @@ def add_psdz(cfg, path):
     return roots
 
 
-def import_psdz(cfg, src, out=print):
-    """Adds psdzdata from a folder (where it is) or an archive (.zip, .7z, .rar), unpacked into OpenLauncher's own
-    psdzdata folder. Returns the psdzdata folders added."""
+def _store_for(store):
+    store = store or PSDZ_STORE
+    if not os.path.isdir(os.path.dirname(os.path.dirname(store))):
+        raise ImportFailed(f"The drive for {store} isn't connected.")
+    os.makedirs(store, exist_ok=True)
+    return store
+
+
+def _psdz_dest(store, e):
+    return _unique(os.path.join(store, e["name"] + (f" {e['kind']}" if e["kind"] else "")))
+
+
+def import_psdz(cfg, src, out=print, store=None):
+    """Copies psdzdata from a folder, or unpacks it from an archive (.zip, .7z, .rar), into OpenLauncher's psdzdata
+    folder on the drive you picked (store: ~/OpenLauncher/psdzdata or <drive>/OpenLauncher/psdzdata). psdzdata that
+    is already in one of those folders is added where it is. Returns the psdzdata folders added."""
     src = os.path.expanduser(src)
     if os.path.isdir(src):
-        roots = add_psdz(cfg, src)
+        roots = find_psdz(src)
+        if not roots:
+            raise ImportFailed(f"No psdzdata in {os.path.basename(src)}: a psdzdata folder has "
+                               f"{', '.join(r.rstrip('*') for r in PSDZ_REQUIRED)}.")
         for r in roots:
-            out(f"Added {psdz_entry(r)['name']}: {r}")
-        return roots
+            miss = psdz_missing(r)
+            if miss:
+                raise ImportFailed(f"The psdzdata in {r} is incomplete. Missing: {', '.join(miss)}.")
+        added = []
+        for r in roots:
+            e = psdz_entry(r)
+            if is_psdz_store_path(r):
+                add_psdz(cfg, r)
+                added.append(r)
+                continue
+            dest_store = _store_for(store)
+            need = _size(r)
+            fits, free = _room(dest_store, need)
+            if not fits:
+                raise ImportFailed(f"Not enough room on {drive_name(dest_store)}: {e['name']} needs {_gb(need)}, "
+                                   f"{_gb(free)} is free.")
+            dest = _psdz_dest(dest_store, e)
+            out(f"Copying {e['name']} ({_gb(need)}) to {drive_name(dest_store)}...")
+            _copy_tree(r, dest, out, e["name"])
+            cfg["psdz_dirs"] = [p for p in cfg.get("psdz_dirs") or [] if _real(p) != _real(r)]
+            cfg.setdefault("psdz_hidden", []).append(r)      # the original stays on disk, the list shows the copy
+            if _real(cfg.get("psdzdata_dir")) == _real(r):
+                cfg["psdzdata_dir"] = dest
+            add_psdz(cfg, dest)
+            added.append(dest)
+            out(f"Imported {e['name']} into {dest}")
+        return added
     if not os.path.isfile(src):
         raise ImportFailed(f"Not found: {src}")
-    os.makedirs(PSDZ_STORE, exist_ok=True)
-    tmp = tempfile.mkdtemp(prefix=".import-", dir=PSDZ_STORE)
+    dest_store = _store_for(store)
+    need = os.path.getsize(src) * 2
+    fits, free = _room(dest_store, need)
+    if not fits:
+        raise ImportFailed(f"Probably not enough room on {drive_name(dest_store)}: unpacking "
+                           f"{os.path.basename(src)} needs about {_gb(need)}, {_gb(free)} is free.")
+    tmp = tempfile.mkdtemp(prefix=".import-", dir=dest_store)
     try:
-        out(f"Unpacking {os.path.basename(src)} (psdzdata is large: this can take a while)...")
+        out(f"Unpacking {os.path.basename(src)} to {drive_name(dest_store)} (psdzdata is large: this can take a while)...")
         _extract(src, tmp, out)
         roots = find_psdz(tmp, depth=5)
         if not roots:
@@ -426,7 +608,7 @@ def import_psdz(cfg, src, out=print):
             if miss:
                 raise ImportFailed(f"The psdzdata in {os.path.basename(src)} is incomplete. Missing: {', '.join(miss)}.")
             e = psdz_entry(r)
-            dest = _unique(os.path.join(PSDZ_STORE, e["name"] + (f" {e['kind']}" if e["kind"] else "")))
+            dest = _psdz_dest(dest_store, e)
             shutil.move(r, dest)
             add_psdz(cfg, dest)
             added.append(dest)
@@ -438,8 +620,8 @@ def import_psdz(cfg, src, out=print):
 
 def remove_psdz(cfg, path, trash=False):
     if trash:
-        if not _real(path).startswith(_real(PSDZ_STORE) + os.sep):
-            raise ImportFailed("Only psdzdata OpenLauncher unpacked itself can be moved to the Trash from here.")
+        if not is_psdz_store_path(path):
+            raise ImportFailed("Only psdzdata in OpenLauncher's own folder can be moved to the Trash from here.")
         move_to_trash(path)
     cfg["psdz_dirs"] = [p for p in cfg.get("psdz_dirs") or [] if _real(p) != _real(path)]
     cfg.setdefault("psdz_hidden", []).append(path)

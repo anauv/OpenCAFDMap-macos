@@ -24,8 +24,21 @@ struct Psdz: Codable, Identifiable, Hashable {
     let recommended: String
     let short: String
     let managed: Bool?
+    let drive: String?
     var id: String { path }
 }
+
+/// Where imported psdzdata can go: this Mac or a connected drive (SD card, external disk).
+struct Drive: Codable, Identifiable, Hashable {
+    let name: String, path: String, store: String
+    let free: Double, total: Double
+    let home: Bool
+    var id: String { store }
+    var freeText: String { ByteCountFormatter.string(fromByteCount: Int64(free), countStyle: .file) + " free" }
+}
+
+/// A psdzdata source waiting for the drive to copy it to.
+struct PsdzSource: Identifiable { let url: URL; let drives: [Drive]; var id: URL { url } }
 
 struct Advice: Codable, Hashable {
     let text: String
@@ -112,6 +125,7 @@ final class Store {
     var importLines: [String] = []
     var importTitle = "Import E-Sys"
     var importDone: String?
+    var pickDrive: PsdzSource?
     var defsUpdate: UpdateCheck?
     var appUpdate: UpdateCheck?
 
@@ -145,17 +159,27 @@ final class Store {
     }
     func removeEsys(_ e: ESys, trash: Bool = false) async { await act(["remove-esys", e.path] + (trash ? ["--trash"] : [])) }
     func removePsdz(_ p: Psdz, trash: Bool = false) async { await act(["remove-psdz", p.path] + (trash ? ["--trash"] : [])) }
-    func addPsdz(_ url: URL) async { await importSource(url, psdz: true) }
+    /// Asks which drive to copy to when more than one is connected (and the psdzdata isn't in OpenLauncher's folder yet).
+    func addPsdz(_ url: URL) async {
+        let drives = (try? Backend.decode([Drive].self, try await Backend.run(["drives"]))) ?? []
+        let inStore = url.path.contains("/OpenLauncher/psdzdata/")
+        if drives.count > 1 && !inStore {
+            pickDrive = PsdzSource(url: url, drives: drives)
+        } else {
+            await importSource(url, psdz: true)
+        }
+    }
+    func addPsdz(_ url: URL, to drive: Drive) async { await importSource(url, psdz: true, to: drive.store) }
     func dataDir(_ url: URL) async { await act(["data-dir", url.path]) }
 
-    func importSource(_ url: URL, psdz: Bool = false) async {
+    func importSource(_ url: URL, psdz: Bool = false, to store: String? = nil) async {
         importTitle = psdz ? "Add psdzdata" : "Import E-Sys"
         importing = true
         importDone = nil
         importLines = ["Looking at \(url.lastPathComponent)…"]
         struct Imported: Decodable { let added: [String]; let state: LauncherState }
         do {
-            let r = try Backend.decode(Imported.self, try await Backend.run([psdz ? "add-psdz" : "import", url.path]) { line in
+            let r = try Backend.decode(Imported.self, try await Backend.run((psdz ? ["add-psdz", url.path] : ["import", url.path]) + (store.map { ["--to", $0] } ?? [])) { line in
                 self.importLines.append(line)
             })
             state = r.state

@@ -62,11 +62,12 @@ OpenLauncher has three pages: **E-Sys**, **Cheat codes** and **Settings**.
 
 1. **E-Sys** lists your E-Sys versions. **Import** (toolbar) adds one from a folder copied from Windows, an archive
    (`.zip`, `.7z`, `.rar`) or the Windows installer (`.exe`); you can also drop it on the window. Every import is
-   copied or unpacked into OpenLauncher's own folder, `~/Library/Application Support/OpenLauncher/E-Sys/E-Sys <version>`
+   copied or unpacked into OpenLauncher's own folder in your home folder, `~/OpenLauncher/E-Sys/E-Sys <version>`
    (not in iCloud). An incomplete E-Sys is refused, with what it lacks (`lib/esysGui.jar`, `lib/PsdZ`,
    `lib/3rd-party`, `config/Esys.properties`).
-2. Under it, **psdzdata** lists your psdzdata (**Add…**): a folder, used where it is, or an archive, unpacked into
-   `~/Library/Application Support/OpenLauncher/psdzdata`. Incomplete psdzdata is refused (it needs `mainseries`,
+2. Under it, **psdzdata** lists your psdzdata (**Add…**): a folder or an archive (.zip, .7z, .rar) is copied or
+   unpacked into `~/OpenLauncher/psdzdata`, or, if you pick a connected SD card or external disk, into
+   `<drive>/OpenLauncher/psdzdata`. The original stays where it is. Incomplete psdzdata is refused (it needs `mainseries`,
    `swe/cafd` and `mapping`). For each one OpenLauncher reads how new the data
    is (the newest I-step in `mainseries`) and recommends an E-Sys for it: one released in the data's year or the
    year before. In the E-Sys list you see how each version fits: **Recommended**, **Usually works** or **Too old**.

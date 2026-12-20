@@ -36,7 +36,9 @@ struct ESysPage: View {
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let u = urls.first else { return false }
-            Task { await store.importSource(u) }
+            let fm = FileManager.default
+            let isPsdz = ["", "psdzdata"].contains { fm.fileExists(atPath: u.appendingPathComponent($0).appendingPathComponent("swe/cafd").path) }
+            Task { if isPsdz { await store.addPsdz(u) } else { await store.importSource(u) } }
             return true
         } isTargeted: { dropping = $0 }
         .overlay {
@@ -46,6 +48,7 @@ struct ESysPage: View {
             }
         }
         .sheet(isPresented: $store.importing) { ImportSheet() }
+        .sheet(item: $store.pickDrive) { src in DrivePicker(source: src) }
         .confirmationDialog("Move \(trashing?.name ?? "") to the Trash?", isPresented: Binding(
             get: { trashing != nil }, set: { if !$0 { trashing = nil } }), presenting: trashing) { e in
             Button("Move to Trash", role: .destructive) { Task { await store.removeEsys(e, trash: true) } }
@@ -56,7 +59,7 @@ struct ESysPage: View {
             get: { trashingPsdz != nil }, set: { if !$0 { trashingPsdz = nil } }), presenting: trashingPsdz) { p in
             Button("Move to Trash", role: .destructive) { Task { await store.removePsdz(p, trash: true) } }
         } message: { p in
-            Text("This removes the psdzdata OpenLauncher unpacked at \(p.short). You can get it back from the Trash.")
+            Text("This removes OpenLauncher's copy at \(p.short). You can get it back from the Trash.")
         }
     }
 
@@ -119,7 +122,7 @@ struct ESysPage: View {
             }.width(min: 120, ideal: 150)
             TableColumn("Data up to") { p in Text(p.until ?? "—") }.width(min: 80, ideal: 110)
             TableColumn("Recommended") { p in Text(p.recommended) }.width(min: 120, ideal: 150)
-            TableColumn("Location") { p in Text(p.short).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(p.path) }
+            TableColumn("Location") { p in Text((p.drive.map { $0 == "This Mac" ? "" : "\($0): " } ?? "") + p.short).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(p.path) }
             TableColumn("Status") { p in
                 if p.ok { Text("Ready").foregroundStyle(.secondary) }
                 else { Text(p.problem ?? "Incomplete").foregroundStyle(.orange).help(p.problem ?? "") }
@@ -199,7 +202,7 @@ struct ESysPage: View {
     func choosePsdz() {
         let panel = NSOpenPanel()
         panel.title = "Add psdzdata"
-        panel.message = "Choose a psdzdata folder, or an archive (.zip, .7z, .rar) that OpenLauncher unpacks into its own folder."
+        panel.message = "Choose a psdzdata folder or an archive (.zip, .7z, .rar). OpenLauncher copies it into its own folder."
         panel.prompt = "Add"
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
@@ -252,7 +255,7 @@ struct ImportSheet: View {
             HStack {
                 if store.importDone == nil {
                     ProgressView().controlSize(.small)
-                    Text(store.importTitle == "Add psdzdata" ? "Unpacking psdzdata can take several minutes."
+                    Text(store.importTitle == "Add psdzdata" ? "Copying psdzdata can take several minutes."
                                                              : "Unpacking can take a minute.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else if let d = store.importDone, !d.isEmpty {
@@ -266,5 +269,58 @@ struct ImportSheet: View {
         }
         .padding(20)
         .frame(width: 460)
+    }
+}
+
+/// Which drive the psdzdata goes to: this Mac (~/OpenLauncher/psdzdata) or a connected SD card or disk.
+struct DrivePicker: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let source: PsdzSource
+    @State private var choice: String = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Where should \(source.url.lastPathComponent) go?").font(.headline)
+            Text("OpenLauncher copies the psdzdata into its own folder on the drive you pick. The original stays where it is.")
+                .font(.callout).foregroundStyle(.secondary).lineLimit(3)
+            VStack(spacing: 0) {
+                ForEach(source.drives) { d in
+                    Button { choice = d.store } label: {
+                        HStack(spacing: 10) {
+                            Radio(on: choice == d.store)
+                            Image(systemName: d.home ? "laptopcomputer" : "externaldrive")
+                                .frame(width: 22).foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(d.name)
+                                Text(d.store.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            }
+                            Spacer()
+                            Text(d.freeText).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        .padding(.vertical, 8).padding(.horizontal, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if d.id != source.drives.last?.id { Divider() }
+                }
+            }
+            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Copy") {
+                    guard let d = source.drives.first(where: { $0.store == choice }) else { return }
+                    dismiss()
+                    Task { await store.addPsdz(source.url, to: d) }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(choice.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 480)
+        .onAppear { choice = source.drives.first?.store ?? "" }
     }
 }

@@ -39,6 +39,9 @@ class Installs(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         installs.ESYS_STORE = os.path.join(self.tmp, "store", "E-Sys")
         installs.PSDZ_STORE = os.path.join(self.tmp, "store", "psdzdata")
+        installs.OLD_STORES = (os.path.join(self.tmp, "old", "E-Sys"), os.path.join(self.tmp, "old", "psdzdata"))
+        installs.VOLUMES = os.path.join(self.tmp, "Volumes")
+        os.makedirs(installs.VOLUMES)
 
     def test_release_from_version_jar_and_table(self):
         self.assertEqual(installs.release("", "22.06")[1], "June 2022")
@@ -102,6 +105,43 @@ class Installs(unittest.TestCase):
         self.assertEqual(dest, os.path.join(installs.PSDZ_STORE, "PSdZData 4.62.21 Lite"))
         self.assertTrue(installs.psdz_entry(dest)["ok"])
         self.assertIn(dest, cfg["psdz_dirs"])
+
+
+    def test_psdzdata_folder_is_copied_to_the_drive_you_pick(self):
+        p = fake_psdz(os.path.join(self.tmp, "icloud"), ["F020_26_07_530_V_004"])
+        cfg = {"psdzdata_dir": p, "psdz_dirs": [p]}
+        lines = []
+        (dest,) = installs.import_psdz(cfg, p, out=lines.append)
+        self.assertEqual(dest, os.path.join(installs.PSDZ_STORE, "PSdZData 4.62.21 Lite"))
+        self.assertTrue(os.path.isfile(os.path.join(dest, "swe", "cafd", "cafd_00000794.caf.004_001_002")))
+        self.assertTrue(os.path.isdir(p))                                     # the original stays
+        self.assertEqual((cfg["psdzdata_dir"], cfg["psdz_dirs"]), (dest, [dest]))
+        self.assertTrue(installs.psdz_entry(dest)["managed"])
+        self.assertEqual(installs.import_psdz(cfg, dest, out=lines.append), [dest])   # already there: no copy
+        self.assertEqual([e["path"] for e in installs.psdz_list(cfg)], [dest])
+        # an external drive (a folder in VOLUMES on another device can't be faked: use the store path directly)
+        sd = os.path.join(installs.VOLUMES, "SD", installs.STORE_NAME, "psdzdata")
+        os.makedirs(os.path.dirname(os.path.dirname(sd)))
+        (on_sd,) = installs.import_psdz({}, p, out=lines.append, store=sd)
+        self.assertEqual(on_sd, os.path.join(sd, "PSdZData 4.62.21 Lite"))
+        self.assertTrue(installs.is_psdz_store_path(on_sd))
+        with self.assertRaisesRegex(installs.ImportFailed, "isn't connected"):
+            installs.import_psdz({}, p, out=lines.append, store=os.path.join(installs.VOLUMES, "Gone", "OpenLauncher", "psdzdata"))
+        self.assertEqual(installs.drives()[0]["name"], "This Mac")
+
+    def test_earlier_imports_move_to_the_new_folder(self):
+        old_e = fake_esys(installs.OLD_STORES[0], "22.06")
+        old_p = os.path.join(installs.OLD_STORES[1], "PSdZData 4.62.21 Lite")
+        os.makedirs(old_p)
+        cfg = {"esys_dir": old_e, "esys_installs": [old_e], "psdzdata_dir": old_p + "/", "psdz_dirs": ["/elsewhere"]}
+        self.assertTrue(installs.migrate(cfg))
+        new_e = os.path.join(installs.ESYS_STORE, "E-Sys 22.06")
+        self.assertEqual((cfg["esys_dir"], cfg["esys_installs"]), (new_e, [new_e]))
+        self.assertEqual(cfg["psdzdata_dir"], os.path.join(installs.PSDZ_STORE, "PSdZData 4.62.21 Lite") + "/")
+        self.assertEqual(cfg["psdz_dirs"], ["/elsewhere"])
+        self.assertTrue(installs.esys_entry(new_e)["ok"])
+        self.assertFalse(os.path.exists(installs.OLD_STORES[0]))
+        self.assertFalse(installs.migrate(cfg))
 
 
 class Cheats(unittest.TestCase):
