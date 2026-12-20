@@ -62,11 +62,16 @@
     sheetsByCafd = {};
     sheetCount = 0;
     var sources = [];
-    if (h.contribDir) allXml(h.contribDir).forEach(function (f) {
+    // Every code is in your cheat code folder (OpenLauncher copies the community sheets there); the sheets that come
+    // with the definitions are only read when there is no such folder (an older launcher).
+    var local = h.localDir && new File(h.localDir).isDirectory() ? allXml(h.localDir) : [];
+    if (local.length) local.forEach(function (f) {
+      sources.push({ f: f, kind: String(f.getName()) === "My codes.xml" ? "yours" : "your cheat code folder" });
+    });
+    else if (h.contribDir) allXml(h.contribDir).forEach(function (f) {
       var community = String(f.getParentFile().getName()) === "community-cheatsheets";
       sources.push({ f: f, kind: community ? "community (GPL-3.0)" : "contributed" });
     });
-    if (h.localDir) xmlFiles(h.localDir).forEach(function (f) { sources.push({ f: f, kind: "local" }); });
     var dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance();
     for (var i = 0; i < sources.length; i++) {
       try {
@@ -330,7 +335,7 @@
     p.setMinimumSize(new Awt.Dimension(320, 100));
 
     var head = new Sw.JPanel(new Awt.GridBagLayout());
-    head.setBorder(Sw.BorderFactory.createTitledBorder("Cheat sheets (Open CAFD Map)"));
+    head.setBorder(Sw.BorderFactory.createTitledBorder("Cheat codes (OpenLauncher)"));
     var GBC = Awt.GridBagConstraints;
     function gbc(x, y, wx, w) {
       var c = new GBC(); c.gridx = x; c.gridy = y; c.weightx = wx; c.gridwidth = w || 1;
@@ -344,7 +349,7 @@
     head.add(info, gbc(0, 0, 1, 4));
     head.add(new Sw.JLabel("Show:"), gbc(0, 1, 0));
     head.add(show, gbc(1, 1, 0));
-    head.add(new Sw.JLabel("Sheet:"), gbc(2, 1, 0));
+    head.add(new Sw.JLabel("Author:"), gbc(2, 1, 0));
     head.add(sheetBox, gbc(3, 1, 1));
     head.add(new Sw.JLabel("Search:"), gbc(0, 2, 0));
     head.add(search, gbc(1, 2, 1, 2));
@@ -497,6 +502,47 @@
   // ------------------------------------------------------------------ window = FDL Editor + pane
   var split = null, lastCaf = null;
 
+  // Puts the cheat code pane to the right of E-Sys's FDL editor view (which stays E-Sys's own object, inside our split).
+  function wrap(view) {
+    if (!ui) {
+      var pane = buildPane();
+      ui = { pane: pane, reload: function () { lastCaf = null; } };
+    }
+    if (!split) {
+      split = new Sw.JSplitPane(Sw.JSplitPane.HORIZONTAL_SPLIT);
+      split.setResizeWeight(0.62);
+      split.setRightComponent(ui.pane.panel);
+      split.putClientProperty("ocmCheatSheet", java.lang.Boolean.TRUE);
+    }
+    var frame = h.esysFrame();
+    var curField = h.field(null, h.cls("com.bmw.esys.gui.control.EsysFrame"), "currentView");
+    if (view !== split) {
+      var inner = (view instanceof Sw.JSplitPane && view.getClientProperty("ocmCheatSheet")) ? view.getLeftComponent() : view;
+      Java.type("com.bmw.esys.gui.AbstractView").replace(view, split);
+      split.setLeftComponent(inner);
+      inner.setVisible(true);
+      curField.set(frame, split);
+      split.setDividerLocation(0.62);
+    }
+    split.setVisible(true);
+    lastCaf = null;
+    var w = Sw.SwingUtilities.getWindowAncestor(split);
+    if (w) { w.validate(); w.repaint(); }
+  }
+
+  // E-Sys's FDL-Editor (Editors & Viewers) always gets the cheat code pane on its right: when E-Sys shows its plain
+  // FDL view, it's wrapped. Switching to another module and back puts E-Sys's view back in the frame; the next tick
+  // wraps it again.
+  function autoDock() {
+    var inst = h.field(null, h.cls("com.bmw.esys.gui.control.EsysController"), "instance").get(null);
+    if (!inst || String(inst.getCurrentModule()) !== "FDLEditor") return;
+    var mc = inst.getCachedModules().get("FDLEditor"), fdl = mc ? mc.getView() : null;
+    if (!fdl) return;
+    var frame = h.esysFrame();
+    var shown = h.field(null, h.cls("com.bmw.esys.gui.control.EsysFrame"), "currentView").get(frame);
+    if (shown === fdl && fdl.isShowing()) { wrap(fdl); log("Cheat codes: pane added to the FDL-Editor"); }
+  }
+
   function open() {
     var ctl = Java.type("com.bmw.esys.gui.control.EsysController");
     var inst = h.field(null, h.cls("com.bmw.esys.gui.control.EsysController"), "instance").get(null);
@@ -549,8 +595,12 @@
   // the agent has labelled it, so value names like "aktiv" resolve) and once more ~5 s later (labels from a definition
   // that was built on demand).
   var pending = null, recheckAt = 0, ticks = 0;
+  var dockFailed = false;
   function tick() {
     ticks++;
+    if (!dockFailed) {
+      try { autoDock(); } catch (eD) { dockFailed = true; log("Cheat codes: can't add the pane to the FDL-Editor: " + eD); }
+    }
     if (!split || !split.isShowing() || !ui) return;
     var tree = findTree(split.getLeftComponent());
     var caf = tree ? uoOf(tree.getModel().getRoot()) : null;

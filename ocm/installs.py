@@ -180,12 +180,23 @@ def _under(path, root):
     return bool(path) and _real(path).startswith(_real(root) + os.sep)
 
 
+def _running_args():
+    """Command lines of the running processes (to see whether an E-Sys uses a folder)."""
+    try:
+        return subprocess.run(["ps", "-axww", "-o", "args="], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def migrate(cfg):
     """Moves E-Sys and psdzdata imported by earlier versions (in ~/Library/Application Support/OpenLauncher) into
     ~/OpenLauncher and points the settings at the new place. Returns True if anything moved."""
     moved = {}
+    running = _running_args()
     for old, new in zip(OLD_STORES, (ESYS_STORE, PSDZ_STORE)):
         if not os.path.isdir(old):
+            continue
+        if old in running:          # an E-Sys started from here is open: moving it would break that E-Sys (next time)
             continue
         for name in os.listdir(old):
             src = os.path.join(old, name)

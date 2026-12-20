@@ -770,6 +770,17 @@
   // The FP (vehicle profile) of a car whose main series has no FP definition yet: build one in the background with
   // ocm/runtime_defs.py --prepare --series <series> (FA->FP mapping from your psdzdata + criteria labels), using
   // the E-Sys that's running. The next tick relabels the FP view when the file appears.
+  // The E-Sys folder: <E-Sys>/lib/esysGui.jar -> <E-Sys>. (On Windows <E-Sys>\jre is java.home; on a Mac Java is
+  // OpenLauncher's own, so java.home says nothing about E-Sys.)
+  function esysHome() {
+    try {
+      var jar = new File(Java.type("com.bmw.esys.gui.control.Framework").class.getProtectionDomain().getCodeSource().getLocation().toURI());
+      return jar.getParentFile().getParentFile().getPath();
+    } catch (e) {
+      return new File(String(System.getProperty("java.home"))).getParentFile().getPath();
+    }
+  }
+
   function requestFpDefinition(mainSeries) {
     var tag = "FP_" + mainSeries;
     if (!runtimeExec || !PYTHON || !TOOLS || runtimeState.containsKey(tag)) return;
@@ -778,7 +789,7 @@
     runtimeExec.submit(new java.lang.Runnable({ run: function () {
       var t0 = System.currentTimeMillis();
       try {
-        var esysDir = new File(String(System.getProperty("java.home"))).getParentFile().getPath();   // <E-Sys>\jre -> <E-Sys>
+        var esysDir = esysHome();
         var pb = new java.lang.ProcessBuilder(Java.to([PYTHON, "-u", new File(TOOLS, "runtime_defs.py").getPath(),
                                                        "--prepare", "--series", mainSeries, "--esys-dir", esysDir],
                                                       "java.lang.String[]"));
@@ -982,6 +993,46 @@
   var off = ["labels", "tools", "backup"].filter(function (n) { return !feature(n); });
   if (off.length) log("Launch options: off for this session: " + off.join(", "));
 
+  // "Cache Labels" (OpenLauncher section): builds and saves the labels now instead of when a CAFD or vehicle profile is
+  // next opened: every CAFD version opened so far (runtime_cafd -> definitions, ocm/runtime_defs.py --all) and the
+  // vehicle profiles that failed or are missing. Labels are always kept once built; this only does it ahead of time.
+  // done(ok, text) is called on E-Sys's event thread.
+  function cacheLabels(done) {
+    if (!runtimeExec || !PYTHON || !TOOLS) { done(false, "Labels can't be built in this session (no Python or tools)."); return; }
+    runtimeExec.submit(new java.lang.Runnable({ run: function () {
+      var t0 = System.currentTimeMillis(), lines = [], ok = true;
+      function run(args) {
+        var pb = new java.lang.ProcessBuilder(Java.to([PYTHON, "-u", new File(TOOLS, "runtime_defs.py").getPath()].concat(args), "java.lang.String[]"));
+        pb.redirectErrorStream(true);
+        pb.environment().put("PYTHONIOENCODING", "utf-8");
+        var pr = pb.start(), br = new java.io.BufferedReader(new java.io.InputStreamReader(pr.getInputStream(), "UTF-8")), l, last = "";
+        var lf = new java.io.FileWriter(new File(LOG_FILE.getParentFile(), "runtime_defs.log"), true);
+        try { while ((l = br.readLine()) !== null) { last = String(l); lf.write(last + "\n"); } } finally { lf.close(); }
+        return { rc: pr.waitFor(), last: last };
+      }
+      try {
+        var r = run(["--all"]);
+        if (r.rc === 0) lines.push(r.last);
+        else if (/nothing to do/.test(r.last)) lines.push("No CAFD opened yet: open an NCD or CAF once, then its labels are kept.");
+        else { ok = false; lines.push("CAFD labels: " + r.last); }
+        var it = runtimeState.keySet().iterator(), fps = [];
+        while (it.hasNext()) { var k = String(it.next()); if (k.indexOf("FP_") === 0 && runtimeState.get(k) !== "done") fps.push(k.substring(3)); }
+        fps.forEach(function (ms) {
+          var f = run(["--prepare", "--series", ms, "--esys-dir", esysHome()]);
+          runtimeState.put("FP_" + ms, f.rc === 0 && fpXmlFile(ms) ? "done" : "failed");
+          if (f.rc === 0 && fpXmlFile(ms)) lines.push("Vehicle profile labels for " + ms + " saved.");
+          else { ok = false; lines.push("Vehicle profile " + ms + ": " + f.last); }
+        });
+        // labels built now are picked up the next time E-Sys shows the CAFD; failed on-demand builds may be tried again
+        var it2 = runtimeState.entrySet().iterator();
+        while (it2.hasNext()) { var en = it2.next(); if (String(en.getValue()) === "failed") it2.remove(); }
+      } catch (e) { ok = false; lines.push(String(e)); }
+      var text = lines.join("\n") + "\n(" + ((System.currentTimeMillis() - t0) / 1000).toFixed(1) + "s)";
+      log("Cache Labels: " + text.replace(/\n/g, "; "));
+      javax.swing.SwingUtilities.invokeLater(function () { done(ok, text); });
+    }}));
+  }
+
   // OpenLauncher section in E-Sys's navigation bar (esys/tools.js). Optional: any problem only disables the tools.
   var tools = null;
   try {
@@ -989,7 +1040,7 @@
     if (toolsFile.exists() && feature("tools")) {
       tools = load(toolsFile.getPath())({
         log: log, defDir: DEF_DIR, runtimeDir: RUNTIME_DIR, python: PYTHON, tools: TOOLS,
-        logDir: LOG_FILE.getParentFile(), loadXmlDef: loadXmlDef,
+        logDir: LOG_FILE.getParentFile(), loadXmlDef: loadXmlDef, cacheLabels: cacheLabels,
         findDef: function (cid, ver) { var v = String(ver).split("_"); return findXmlDefFile(cid, v[0], v[1], v[2]); }
       });
       System.getProperties().put("ocm.toolsObj", tools);   // test hook (headless tests)

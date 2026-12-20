@@ -65,6 +65,20 @@
   }
 
   // ------------------------------------------------------------------ icons (drawn, so nothing is shipped or borrowed)
+  function cacheIcon(size) {         // a disk with a tick
+    var img = new Awt.image.BufferedImage(size, size, Awt.image.BufferedImage.TYPE_INT_ARGB);
+    var g = img.createGraphics();
+    g.setRenderingHint(Awt.RenderingHints.KEY_ANTIALIASING, Awt.RenderingHints.VALUE_ANTIALIAS_ON);
+    var s = size / 32;
+    g.setColor(new Awt.Color(0x2A, 0x5D, 0xA8)); g.fillRoundRect(4 * s, 4 * s, 24 * s, 24 * s, 4 * s, 4 * s);
+    g.setColor(Awt.Color.WHITE); g.fillRect(9 * s, 4 * s, 14 * s, 9 * s);
+    g.setColor(new Awt.Color(0x2A, 0x5D, 0xA8)); g.fillRect(18 * s, 6 * s, 3 * s, 5 * s);
+    g.setColor(new Awt.Color(0x0B, 0x7A, 0x3E)); g.setStroke(new Awt.BasicStroke(3 * s));
+    g.drawPolyline(Java.to([10 * s, 14 * s, 22 * s], "int[]"), Java.to([20 * s, 24 * s, 16 * s], "int[]"), 3);
+    g.dispose();
+    return new Sw.ImageIcon(img);
+  }
+
   function compareIcon(size) {
     var img = new Awt.image.BufferedImage(size, size, Awt.image.BufferedImage.TYPE_INT_ARGB);
     var g = img.createGraphics();
@@ -458,7 +472,7 @@
 
   var outlook = null;   // E-Sys's OutlookBarPanel, once found
   function selectOurBar() {
-    try { outlook.setVisibleBar(field(outlook, cls("com.bmw.esys.gui.outlookbar.OutlookBarPanel"), "bars").get(outlook).size() - 1); }
+    try { outlook.setVisibleBar(field(outlook, outlook.getClass(), "bars").get(outlook).size() - 1); }
     catch (e) {}
   }
 
@@ -617,10 +631,20 @@
     p.add(Sw.Box.createVerticalStrut(6));
     p.add(toolButton("compare", "Compare NCD", compareIcon(32), "Compare two NCD files side by side (Open CAFD Map)",
                      function () { openTool("compare", buildCompareView); }));
-    if (cheat) {   // E-Sys's FDL Editor wrapped with the cheat sheet pane: marked while that view is shown
+    // cheat codes: no button, the pane is part of E-Sys's FDL-Editor (esys/cheatsheet.js)
+    if (api.cacheLabels) {
       p.add(Sw.Box.createVerticalStrut(10));
-      p.add(toolButton("cheat", "Cheat Sheet", sheetIcon(32), "FDL Editor with community cheat sheets, checked against the open CAFD",
-                       function () { try { cheat.open(); selectTool("cheat"); } catch (e) { log("Cheat Sheet failed: " + e); } }));
+      p.add(toolButton(null, "Cache Labels", cacheIcon(32), "Build and save the labels now for every CAFD opened so far and " +
+                       "the vehicle profile, so they don't have to be built when you open them", function (ev) {
+        var src = ev.getSource();
+        src.setEnabled(false);
+        log("Cache Labels: started");
+        api.cacheLabels(function (ok, text) {
+          src.setEnabled(true);
+          Sw.JOptionPane.showMessageDialog(Sw.SwingUtilities.getWindowAncestor(src), text, "Cache Labels",
+                                           ok ? Sw.JOptionPane.INFORMATION_MESSAGE : Sw.JOptionPane.WARNING_MESSAGE);
+        });
+      }));
     }
     if (faHelper) {
       p.add(Sw.Box.createVerticalStrut(10));
@@ -638,7 +662,7 @@
   var installed = false, gaveUp = false, tries = 0;
   function install() {
     if (installed || gaveUp) return;
-    var OBP = cls("com.bmw.esys.gui.outlookbar.OutlookBarPanel");
+    var OBP = cls("com.bmw.esys.gui.outlookbar.OutlookBarPanel") || cls("com.bmw.esys.gui.outlookbar.JOutlookBar");  // 25.x / 22.x
     if (!OBP) { gaveUp = true; log("OpenLauncher section: this E-Sys has no outlook bar, tools not added"); return; }
     var wins = Awt.Window.getWindows();
     for (var i = 0; i < wins.length; i++) {
@@ -650,7 +674,7 @@
         outlook = ob;
         ob.addBar(BAR_NAME, sectionPanel(darkMode() ? new Awt.Color(0x3C, 0x3F, 0x41) : new Awt.Color(0xA0, 0xA0, 0xA3)));
         installed = true;
-        log("OpenLauncher section added to E-Sys (Compare NCD" + (cheat ? ", Cheat Sheet" : "") + (faHelper ? ", FA Helper" : "") +
+        log("OpenLauncher section added to E-Sys (Compare NCD" + (faHelper ? ", FA Helper" : "") +
             (dtc ? ", DTC" : "") + ")");
       } catch (e) {
         gaveUp = true;
