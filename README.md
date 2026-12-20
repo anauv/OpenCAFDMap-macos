@@ -87,6 +87,9 @@ Your own names go in `my_names.tsv` in the workspace; press **Apply names** and 
   E-Sys with the Java inside the app. The Windows `jre` in your E-Sys folder isn't used.
 - E-Sys checks for the exact JRE in its own Windows `jre` folder (message C009). OpenLauncher turns on E-Sys's
   own `skipJavaVersionCheck` setting for that start, in memory only, together with the Mac data folders.
+- Right-click menus: E-Sys opens them when the right button is released, as on Windows; on macOS Java only
+  reports the press as a right click. `esys/macos.js` marks the release too, so E-Sys's menus (CAFD, ECU trees)
+  work with a right click, a two-finger click or Control-click.
 - **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started
   by OpenLauncher; it renames tree nodes in memory and never changes coding data or what E-Sys sends to the car.
 - Logs: `esys.log` and `agent.log` in the workspace's `logs` folder (**Logs** button).

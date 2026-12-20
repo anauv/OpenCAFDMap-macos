@@ -50,6 +50,11 @@
     } catch (e) { note("E-Sys " + key + ": couldn't set " + v + ": " + e); }
   }
 
+  // macOS fixes for E-Sys (right-click menus): esys/macos.js next to agent.js
+  try {
+    load(new java.io.File(new java.io.File(String(System.getProperty("ocm.agent"))).getParentFile(), "macos.js").getPath());
+  } catch (e) { note("macos.js failed to load: " + e); }
+
   // OpenLauncher > Settings > E-Sys language (ocm.esysLanguage = en or de). E-Sys picks its language once while it
   // starts, from language= in config\Esys.properties (LocaleUtils.initLanguage). It's set in E-Sys's settings in
   // memory for that start-up, and E-Sys's own value goes back once its window is up, so E-Sys's Options dialog shows
