@@ -118,11 +118,19 @@ def native(p):
     return "" if _is_win_path(p) else (p or "")
 
 
+DEFAULT_ESYS_DATA = os.path.join(os.path.expanduser("~"), "Documents", "E-Sys Data")
+
+
 def esys_home(cfg):
-    """E-Sys's data folder (Path.Home: CAF, FA, SVT, ...): esys_data_dir from Settings first."""
+    """E-Sys's data folder (Path.Home: CAF, FA, SVT, ...): esys_data_dir from Settings, else E-Sys's own setting if
+    it's a Mac path, else ~/Documents/E-Sys Data (Esys.properties copied from Windows has C:\\Data, which E-Sys
+    would replace with a temporary folder in /tmp)."""
     if cfg.get("esys_data_dir"):
         return cfg["esys_data_dir"]
-    return native(esys_properties(cfg).get("Path.Home", ""))
+    own = esys_properties(cfg).get("Path.Home", "") if cfg.get("esys_dir") else ""
+    if own and not _is_win_path(own):
+        return own
+    return DEFAULT_ESYS_DATA
 
 
 def open_path(path):

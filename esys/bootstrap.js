@@ -30,21 +30,24 @@
     } catch (e) {}
   }
 
-  // macOS/Linux: E-Sys's config\Esys.properties has Windows paths (C:\Data). OpenLauncher passes the data folders from
-  // its Settings as -Docm.esys.Path.Home / -Docm.esys.Path.PsdzHome; they go into E-Sys's settings in memory only,
-  // without a change event, so nothing saves them to Esys.properties.
-  var ESYS_KEYS = ["Path.Home", "Path.PsdzHome"];
-  for (var k = 0; k < ESYS_KEYS.length; k++) {
-    var v = System.getProperty("ocm.esys." + ESYS_KEYS[k]);
-    if (!v) continue;
+  // macOS: E-Sys's settings that OpenLauncher overrides for this start, passed as -Docm.esys.<key>=<value>:
+  //  - Path.Home / Path.PsdzHome: config\Esys.properties still has Windows paths (C:\Data);
+  //  - skipJavaVersionCheck: E-Sys checks for the exact JRE in its own (Windows) jre\ folder (C009) and has this
+  //    setting to skip that check; OpenLauncher starts it with the macOS Java 11 bundled in the app.
+  // They go into E-Sys's settings in memory only, without a change event, so nothing saves them to Esys.properties.
+  var esysProps = System.getProperties().stringPropertyNames().toArray();
+  for (var k = 0; k < esysProps.length; k++) {
+    var name = String(esysProps[k]);
+    if (name.indexOf("ocm.esys.") !== 0) continue;
+    var key = name.substring("ocm.esys.".length), v = String(System.getProperty(name));
     try {
       var PMh = Java.type("com.bmw.esys.commons.PropertyManager");
-      PMh.getProperty(ESYS_KEYS[k]);                    // loads Esys.properties first
+      PMh.getProperty(key);                             // loads Esys.properties first
       var fh = PMh.class.getDeclaredField("esysPropertiesApp");
       fh.setAccessible(true);
-      fh.get(null).setProperty(ESYS_KEYS[k], String(v));
-      note("E-Sys " + ESYS_KEYS[k] + " for this start: " + v);
-    } catch (e) { note("E-Sys " + ESYS_KEYS[k] + ": couldn't set " + v + ": " + e); }
+      fh.get(null).setProperty(key, v);
+      note("E-Sys " + key + " for this start: " + v);
+    } catch (e) { note("E-Sys " + key + ": couldn't set " + v + ": " + e); }
   }
 
   // OpenLauncher > Settings > E-Sys language (ocm.esysLanguage = en or de). E-Sys picks its language once while it

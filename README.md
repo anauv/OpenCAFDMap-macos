@@ -32,8 +32,9 @@ E-Sys and psdzdata are **not** included: you use your own.
   versions that run on Java 11 (22.x, 25.x). E-Sys 3.x (Java 8) and E-Sys versions on Java 15 or newer aren't
   supported.
 - Your **psdzdata** on the Mac
-- An **ENET cable** to the car: E-Sys's Windows drivers (EDIABAS, Vector, FlexRay DLLs) can't load on macOS, so
-  E-Sys connects over TCP/IP
+- An **ENET cable** to the car (a USB-Ethernet adapter is fine): E-Sys's Windows drivers (EDIABAS, Vector,
+  FlexRay DLLs) can't load on macOS, so E-Sys connects over TCP/IP. If **Connection via VIN** finds no vehicle,
+  use **Connection via gateway URL** with the car's address, `tcp://169.254.x.x:6801`
 
 ## Install
 
@@ -56,9 +57,9 @@ macos/build_app.sh
 1. Open **OpenLauncher** and go to **Settings**:
    - **E-Sys folder**: your E-Sys folder from Windows. Found automatically in your home folder, Applications,
      Documents or Downloads.
-   - **E-Sys data folder**: E-Sys's data folder on this Mac (where `CAF`, `FA`, `SVT` go). E-Sys's
-     `config/Esys.properties` still has Windows paths such as `C:\Data`; E-Sys started from OpenLauncher uses
-     this folder instead. The file itself isn't changed.
+   - **E-Sys data folder**: E-Sys's data folder on this Mac (where `CAF`, `FA`, `SVT` go); empty =
+     `~/Documents/E-Sys Data`. E-Sys's `config/Esys.properties` still has Windows paths such as `C:\Data`; E-Sys
+     started from OpenLauncher uses this folder instead. The file itself isn't changed.
    - **psdzdata folder**: the `psdzdata` folder on this Mac.
    - **Main series** of your car (`F030` for an F82, `G020` for a G20). The **chassis lookup** shows the E-Sys
      connection target to pick when connecting (`F020` for an F82, `S18A` for a G20).
@@ -84,6 +85,8 @@ Your own names go in `my_names.tsv` in the workspace; press **Apply names** and 
 
 - OpenLauncher reads your E-Sys folder's own `E-Sys.bat` for the classpath, VM options and main class, and starts
   E-Sys with the Java inside the app. The Windows `jre` in your E-Sys folder isn't used.
+- E-Sys checks for the exact JRE in its own Windows `jre` folder (message C009). OpenLauncher turns on E-Sys's
+  own `skipJavaVersionCheck` setting for that start, in memory only, together with the Mac data folders.
 - **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started
   by OpenLauncher; it renames tree nodes in memory and never changes coding data or what E-Sys sends to the car.
 - Logs: `esys.log` and `agent.log` in the workspace's `logs` folder (**Logs** button).

@@ -441,17 +441,26 @@ def mac_vm_options():
 
 
 def native_home_overrides(cfg):
-    """E-Sys's Esys.properties usually still has Windows paths (C:\\Data). E-Sys started by OpenLauncher
-    gets Path.Home / Path.PsdzHome from Settings instead (in memory, esys/bootstrap.js; the file isn't changed)."""
-    out = {}
+    """E-Sys settings for E-Sys started by OpenLauncher (in memory, esys/bootstrap.js; Esys.properties isn't changed):
+    - skipJavaVersionCheck: E-Sys's own check for the JRE in its Windows jre\\ folder (C009);
+    - Path.Home / Path.PsdzHome: Esys.properties copied from Windows has C:\\ paths. E-Sys's data folder from Settings
+      (default ~/Documents/E-Sys Data, created if missing), psdzdata from Settings;
+    - other path settings that are still Windows paths (NCD folder, ODX rules) go under the data folder."""
+    out = {"skipJavaVersionCheck": "true"}
     home = config.esys_home(cfg)
     if home:
+        if home == config.DEFAULT_ESYS_DATA:
+            os.makedirs(home, exist_ok=True)
         out["Path.Home"] = home
     psdz = config.psdzdata_dir(cfg)
     if psdz and os.path.basename(os.path.normpath(psdz)).lower() == "psdzdata":
         out["Path.PsdzHome"] = os.path.dirname(os.path.normpath(psdz))
     elif home:
         out["Path.PsdzHome"] = home
+    props = config.esys_properties(cfg)
+    for key, sub in (("Path.NcdRootDir", os.path.join("CAF", "NCD")), ("Path.OdxRules", "Rules")):
+        if home and config._is_win_path(props.get(key, "")):
+            out[key] = os.path.join(home, sub)
     return out
 
 
