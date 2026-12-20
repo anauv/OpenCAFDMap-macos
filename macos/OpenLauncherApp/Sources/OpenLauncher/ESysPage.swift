@@ -1,0 +1,260 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ESysPage: View {
+    @Environment(Store.self) private var store
+    @State private var trashing: ESys?
+    @State private var dropping = false
+
+    var body: some View {
+        @Bindable var store = store
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                    header("E-Sys", subtitle: "Pick the E-Sys to start. Import adds one from a folder, an archive or the Windows installer; you can also drop it here.")
+                    esysTable
+                    header("psdzdata", subtitle: "Each psdzdata gets a recommended E-Sys, from how new its data is.")
+                        .padding(.top, 14)
+                    psdzTable
+                    Spacer(minLength: 0)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            Divider()
+            launchBar
+        }
+        .navigationTitle("E-Sys")
+        .navigationSubtitle(store.status)
+        .toolbar {
+            ToolbarItemGroup {
+                Button { chooseImport() } label: { Label("Import E-Sys…", systemImage: "square.and.arrow.down") }
+                    .help("Import E-Sys from a folder, an archive (.zip, .7z, .rar) or the Windows installer (.exe)")
+                Button { choosePsdz() } label: { Label("Add psdzdata…", systemImage: "folder.badge.plus") }
+                    .help("Add a psdzdata folder")
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let u = urls.first else { return false }
+            Task { await store.importSource(u) }
+            return true
+        } isTargeted: { dropping = $0 }
+        .overlay {
+            if dropping {
+                RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8]))
+                    .padding(8).allowsHitTesting(false)
+            }
+        }
+        .sheet(isPresented: $store.importing) { ImportSheet() }
+        .confirmationDialog("Move \(trashing?.name ?? "") to the Trash?", isPresented: Binding(
+            get: { trashing != nil }, set: { if !$0 { trashing = nil } }), presenting: trashing) { e in
+            Button("Move to Trash", role: .destructive) { Task { await store.removeEsys(e, trash: true) } }
+        } message: { e in
+            Text("This removes OpenLauncher's imported copy at \(e.short). You can get it back from the Trash.")
+        }
+    }
+
+    func header(_ title: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.title2.weight(.semibold))
+            Text(subtitle).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: E-Sys list
+
+    var esysSelection: Binding<String?> {
+        Binding(get: { store.state?.selEsys }, set: { v in if let v { Task { await store.select(esys: v) } } })
+    }
+
+    var esysTable: some View {
+        let rows = store.state?.esys ?? []
+        return Table(rows, selection: esysSelection) {
+            TableColumn("") { e in Radio(on: e.path == store.state?.selEsys) }.width(18)
+            TableColumn("Version") { e in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(e.name).fontWeight(.medium)
+                    Text(e.how ?? "").font(.caption).foregroundStyle(.secondary)
+                }
+            }.width(min: 120, ideal: 150)
+            TableColumn("Released") { e in Text(e.released ?? "—").foregroundStyle(e.approx == true ? .secondary : .primary) }
+                .width(min: 80, ideal: 100)
+            TableColumn("Location") { e in Text(e.short).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(e.path) }
+            TableColumn("With this psdzdata") { e in FitBadge(fit: e.ok ? e.fit : "bad", text: e.fitText) }
+                .width(min: 110, ideal: 130)
+        }
+        .contextMenu(forSelectionType: String.self) { ids in
+            if let e = rows.first(where: { $0.path == ids.first }) {
+                Button("Show in Finder") { Store.reveal(e.path) }
+                Divider()
+                Button("Remove from List") { Task { await store.removeEsys(e) } }
+                if e.managed { Button("Move to Trash…") { trashing = e } }
+            }
+        }
+        .frame(height: tableHeight(rows.count))
+        .overlay { if rows.isEmpty { empty("No E-Sys yet", "Import one, or drop an E-Sys folder, archive or installer here.") } }
+    }
+
+    // MARK: psdzdata list
+
+    var psdzSelection: Binding<String?> {
+        Binding(get: { store.state?.selPsdz }, set: { v in if let v { Task { await store.select(psdz: v) } } })
+    }
+
+    var psdzTable: some View {
+        let rows = store.state?.psdz ?? []
+        return Table(rows, selection: psdzSelection) {
+            TableColumn("") { p in Radio(on: p.path == store.state?.selPsdz) }.width(18)
+            TableColumn("Version") { p in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(p.name).fontWeight(.medium)
+                    Text(p.kind ?? "").font(.caption).foregroundStyle(.secondary)
+                }
+            }.width(min: 120, ideal: 150)
+            TableColumn("Data up to") { p in Text(p.until ?? "—") }.width(min: 80, ideal: 110)
+            TableColumn("Recommended") { p in Text(p.recommended) }.width(min: 120, ideal: 150)
+            TableColumn("Location") { p in Text(p.short).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(p.path) }
+            TableColumn("Status") { p in
+                if p.ok { Text("Ready").foregroundStyle(.secondary) }
+                else { Text(p.problem ?? "Incomplete").foregroundStyle(.orange).help(p.problem ?? "") }
+            }.width(min: 70, ideal: 90)
+        }
+        .contextMenu(forSelectionType: String.self) { ids in
+            if let p = rows.first(where: { $0.path == ids.first }) {
+                Button("Show in Finder") { Store.reveal(p.path) }
+                Divider()
+                Button("Remove from List") { Task { await store.removePsdz(p) } }
+            }
+        }
+        .frame(height: tableHeight(rows.count))
+        .overlay { if rows.isEmpty { empty("No psdzdata yet", "Add the psdzdata folder on this Mac.") } }
+    }
+
+    func tableHeight(_ n: Int) -> CGFloat { CGFloat(max(n, 1)) * 44 + 34 }
+
+    func empty(_ title: String, _ text: String) -> some View {
+        VStack(spacing: 2) {
+            Text(title).font(.headline)
+            Text(text).font(.callout).foregroundStyle(.secondary)
+        }.padding(.top, 24)
+    }
+
+    // MARK: Launch bar
+
+    var launchBar: some View {
+        HStack(alignment: .center, spacing: 16) {
+            if let a = store.state?.advice, !a.text.isEmpty {
+                Label {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(a.text).lineLimit(3).frame(maxWidth: 560, alignment: .leading)
+                        if let better = a.better, let name = a.betterName {
+                            Button("Use \(name)") { Task { await store.select(esys: better) } }.controlSize(.small)
+                        }
+                    }
+                } icon: {
+                    Image(systemName: a.level == "warn" ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(a.level == "warn" ? .orange : .green)
+                }
+                .font(.callout)
+            }
+            Spacer(minLength: 12)
+            VStack(alignment: .trailing, spacing: 4) {
+                Button {
+                    Task { await store.launch() }
+                } label: {
+                    Label(store.busy ? "Starting…" : "Launch E-Sys", systemImage: "play.fill").frame(minWidth: 130)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!(store.state?.ready ?? false) || store.busy)
+                Text(store.state?.combo ?? "").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(.bar)
+    }
+
+    // MARK: Panels
+
+    func chooseImport() {
+        let panel = NSOpenPanel()
+        panel.title = "Import E-Sys"
+        panel.message = "Choose an E-Sys folder, an archive (.zip, .7z, .rar) or the Windows installer (.exe)."
+        panel.prompt = "Import"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let u = panel.url { Task { await store.importSource(u) } }
+    }
+
+    func choosePsdz() {
+        let panel = NSOpenPanel()
+        panel.title = "Add psdzdata"
+        panel.message = "Choose the psdzdata folder (or a folder that contains it)."
+        panel.prompt = "Add"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        if panel.runModal() == .OK, let u = panel.url { Task { await store.addPsdz(u) } }
+    }
+}
+
+struct Radio: View {
+    let on: Bool
+    var body: some View {
+        Image(systemName: on ? "largecircle.fill.circle" : "circle")
+            .foregroundStyle(on ? Color.accentColor : .secondary)
+            .imageScale(.medium)
+    }
+}
+
+struct FitBadge: View {
+    let fit: String, text: String
+    var color: Color {
+        switch fit {
+        case "good": .green
+        case "ok": .blue
+        case "old", "bad": .orange
+        default: .secondary
+        }
+    }
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(color.opacity(0.15), in: Capsule())
+            .foregroundStyle(color)
+            .help(text)
+    }
+}
+
+struct ImportSheet: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Import E-Sys").font(.headline)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(store.importLines.enumerated()), id: \.offset) { _, l in
+                        Text(l).font(.callout).textSelection(.enabled)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 120)
+            HStack {
+                if store.importDone == nil {
+                    ProgressView().controlSize(.small)
+                    Text("Unpacking can take a minute.").font(.callout).foregroundStyle(.secondary)
+                } else if let d = store.importDone, !d.isEmpty {
+                    Label(d, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+                Spacer()
+                Button("Done") { store.importing = false }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(store.importDone == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+}

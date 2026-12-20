@@ -3,7 +3,9 @@
 #   - this OpenLauncher (Open CAFD Map) checkout
 #   - Azul Zulu 11 JRE with JavaFX (open source, GPLv2+CE): E-Sys needs Java 11-14 (Nashorn) and JavaFX;
 #     the Windows jre\ inside an E-Sys folder can't run on a Mac and is not used
-#   - a standalone CPython with tkinter (python-build-standalone, open source)
+#   - a standalone CPython (python-build-standalone, open source) for the work behind the window
+#   - 7-Zip (7zz, LGPL) to unpack imported E-Sys archives and installers
+#   - OpenLauncher's window, built here from macos/OpenLauncherApp (SwiftUI, needs Xcode or the Swift toolchain)
 # Run: macos/build_app.sh [output folder] [version]   (defaults: dist/, the latest git tag)
 # E-Sys itself is NOT included: in the app you pick your (Windows) E-Sys folder, e.g. "E-Sys 22.06".
 set -euo pipefail
@@ -43,7 +45,7 @@ fetch "$ZURL" "$ZTAR" "$ZSUM"
 # --- standalone Python with tkinter
 echo "Looking up python-build-standalone (CPython 3.12, $PARCH)..."
 AUTH=(); [ -n "${GH_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $GH_TOKEN")   # CI: avoids API rate limits
-REL="$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest)" \
+REL="$(curl -fsSL ${AUTH[@]+"${AUTH[@]}"} https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest)" \
   || { echo "GitHub API request for python-build-standalone failed (rate limit? set GH_TOKEN)"; exit 1; }
 PURL="$(printf "%s\n" "$REL" | /usr/bin/python3 -c "
 import json,sys,re
@@ -62,7 +64,7 @@ PTAR="$CACHE/$PNAME"
 fetch "$PURL" "$PTAR" "$PSUM"
 
 echo "Looking up 7-Zip for macOS (7zz, LGPL)..."
-SREL="$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/ip7z/7zip/releases/latest)" \
+SREL="$(curl -fsSL ${AUTH[@]+"${AUTH[@]}"} https://api.github.com/repos/ip7z/7zip/releases/latest)" \
   || { echo "GitHub API request for 7-Zip failed"; exit 1; }
 read -r SURL SSUM <<<"$(printf "%s\n" "$SREL" | /usr/bin/python3 -c "
 import json, re, sys
@@ -72,6 +74,11 @@ for a in json.load(sys.stdin)['assets']:
 [ -n "$SURL" ] || { echo "no 7-Zip macOS asset found"; exit 1; }
 STAR="$CACHE/$(basename "$SURL")"
 if [ "$SSUM" = "-" ]; then curl -fsSL "$SURL" -o "$STAR"; else fetch "$SURL" "$STAR" "$SSUM"; fi
+
+# --- OpenLauncher's window (SwiftUI)
+echo "Building the OpenLauncher window (Swift)..."
+swift build -c release --package-path "$HERE/OpenLauncherApp" --arch "$ARCH"
+BIN="$(swift build -c release --package-path "$HERE/OpenLauncherApp" --arch "$ARCH" --show-bin-path)/OpenLauncher"
 
 # --- assemble
 APP="$OUT/OpenLauncher.app"
@@ -93,7 +100,7 @@ mkdir -p "$R/tools/7zip" && tar -xJf "$STAR" -C "$R/tools/7zip" && chmod +x "$R/
 
 # OpenLauncher itself (no git history, caches, workspace or local config)
 rsync -a --exclude .git --exclude .github --exclude tests --exclude workspace --exclude config.json --exclude dist \
-      --exclude 'macos/.cache' \
+      --exclude 'macos/.cache' --exclude 'macos/OpenLauncherApp/.build' \
       --exclude '__pycache__' --exclude '*.pyc' "$SRC/" "$R/app/"
 date -u +%Y%m%d%H%M%S > "$R/app/.app_build"
 echo "$VER" > "$R/app/VERSION"
@@ -106,7 +113,7 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$R/OpenLauncher.icns"
 
-cp "$HERE/OpenLauncher.sh" "$APP/Contents/MacOS/OpenLauncher"; chmod +x "$APP/Contents/MacOS/OpenLauncher"
+cp "$BIN" "$APP/Contents/MacOS/OpenLauncher"; chmod +x "$APP/Contents/MacOS/OpenLauncher"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -119,7 +126,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VER</string>
   <key>CFBundleVersion</key><string>$(cat "$R/app/.app_build")</string>
-  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST

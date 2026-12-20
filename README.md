@@ -19,17 +19,17 @@ F- and G-chassis CAFDs that current psdzdata ships as a tree of dots.
 
 | Part | What for |
 |---|---|
-| OpenLauncher | Your E-Sys versions and psdzdata folders, importing E-Sys, cheat codes, starting E-Sys, updates |
+| OpenLauncher (SwiftUI) | Your E-Sys versions and psdzdata folders, importing E-Sys, cheat codes, starting E-Sys, updates |
 | **7-Zip** ([7zz](https://github.com/ip7z/7zip), open source, LGPL) | Unpacks E-Sys archives and Windows installers when you import them |
 | **Java 11 with JavaFX** ([Azul Zulu](https://www.azul.com/downloads/), open source, GPLv2 + Classpath Exception) | E-Sys is a Java program. Its own `jre` folder only runs on Windows; this one runs E-Sys natively on Apple silicon |
-| **Python with tkinter** ([python-build-standalone](https://github.com/astral-sh/python-build-standalone), open source) | OpenLauncher itself |
+| **Python** ([python-build-standalone](https://github.com/astral-sh/python-build-standalone), open source) | The work behind the window: importing, preparing E-Sys, labelling CAFDs |
 | Open CAFD Map names and definitions | Community names, BMW's untrimmed names, value labels from BMW's coding rules |
 
 E-Sys and psdzdata are **not** included: you use your own.
 
 ## Requirements
 
-- A Mac with macOS 11 or newer (Apple silicon; Intel works when you build the app yourself)
+- A Mac with macOS 14 or newer (Apple silicon; Intel works when you build the app yourself)
 - An **E-Sys folder copied from Windows**, for example `E-Sys 22.06` (contains `E-Sys.bat` and `lib/`). Made for E-Sys
   versions that run on Java 11 (22.x, 25.x). E-Sys 3.x (Java 8) and E-Sys versions on Java 15 or newer aren't
   supported.
@@ -46,7 +46,8 @@ E-Sys and psdzdata are **not** included: you use your own.
 3. The app isn't notarized by Apple. The first time, right-click it and choose **Open** (or System Settings >
    Privacy & Security > **Open Anyway**).
 
-**Build it yourself** instead (downloads Java and Python, checks their SHA-256, builds `dist/OpenLauncher.app`):
+**Build it yourself** instead (needs Xcode or the Swift toolchain; downloads Java, Python and 7-Zip, checks their
+SHA-256, builds `dist/OpenLauncher.app`):
 
 ```bash
 git clone https://github.com/anauv/OpenCAFDMap-macos.git
@@ -58,8 +59,8 @@ macos/build_app.sh
 
 OpenLauncher has three pages: **E-Sys**, **Cheat codes** and **Settings**.
 
-1. **E-Sys** lists your E-Sys versions. **Import…** adds one from a folder copied from Windows, an archive
-   (`.zip`, `.7z`, `.rar`) or the Windows installer (`.exe`). Folders stay where they are; archives and installers
+1. **E-Sys** lists your E-Sys versions. **Import** (toolbar) adds one from a folder copied from Windows, an archive
+   (`.zip`, `.7z`, `.rar`) or the Windows installer (`.exe`); you can also drop it on the window. Folders stay where they are; archives and installers
    are unpacked into `~/Library/Application Support/OpenLauncher/E-Sys`. An E-Sys in your home folder, Applications,
    Documents or Downloads is found by itself.
 2. Under it, **psdzdata** lists your psdzdata folders (**Add…**). For each one OpenLauncher reads how new the data
@@ -69,7 +70,9 @@ OpenLauncher has three pages: **E-Sys**, **Cheat codes** and **Settings**.
 3. Pick an E-Sys and a psdzdata with the radio buttons and press **Launch E-Sys**. Right-click a row for
    **Show in Finder** and **Remove**.
 4. Connect in E-Sys over ENET and open a CAFD. Names show straight away; a CAFD opened for the first time gets
-   its full definition built in the background within seconds.
+   its full definition built in the background within seconds. That definition is kept per CAFD version
+   (`~/Library/Application Support/OpenLauncher/app/workspace/definitions`), so the next time that CAFD opens
+   with names straight away. Definition updates rebuild the kept ones with the new names.
 
 **Cheat codes** searches the community cheat sheets (filter by ECU) and shows which values each code sets;
 **Copy values** puts them on the clipboard. **Settings** has E-Sys's data folder (where `CAF`, `FA`, `SVT` go;
@@ -120,7 +123,8 @@ so replacing the app keeps them.
 
 ## Without the app
 
-With your own Python 3.10+ (with tkinter) and a Java 11-14 with JavaFX, double-click `OpenLauncher.command`. Set
+With your own Python 3.10+ (with tkinter) and a Java 11-14 with JavaFX, double-click `OpenLauncher.command` (a simpler
+window in Python/Tk with the same pages). Set
 `java_home` in `config.json` if `/usr/libexec/java_home` doesn't find your Java.
 
 ## Contributing

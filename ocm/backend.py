@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""The work behind OpenLauncher's SwiftUI window: one command per call, JSON lines out.
+
+Every line on stdout is a JSON object: {"msg": "..."} while it works, then {"result": ...} or {"error": "..."}.
+
+    backend.py state                         E-Sys and psdzdata lists, the choice, advice, settings, versions
+    backend.py select-esys PATH | select-psdz PATH
+    backend.py import SRC                    folder, archive or Windows installer -> E-Sys list
+    backend.py add-psdz PATH
+    backend.py remove-esys PATH [--trash] | remove-psdz PATH
+    backend.py set KEY JSON                  a setting (launch_labels, launch_mac_dialogs, ..., esys_language)
+    backend.py data-dir PATH                 E-Sys's data folder
+    backend.py cheats                        every cheat code
+    backend.py launch                        start the chosen E-Sys with the chosen psdzdata
+    backend.py check-defs | update-defs | refresh-defs
+    backend.py check-app | app-download VERSION
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cheats  # noqa: E402
+import config  # noqa: E402
+import esys  # noqa: E402
+import installs  # noqa: E402
+
+SWITCHES = ("launch_labels", "launch_mac_dialogs", "launch_mac_menubar", "launch_backup")
+
+
+def emit(**kw):
+    sys.stdout.write(json.dumps(kw, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def say(line):
+    if str(line).strip():
+        emit(msg=str(line).strip())
+
+
+def tilde(p):
+    home = os.path.expanduser("~")
+    return "~" + p[len(home):] if p.startswith(home) else p
+
+
+def selection(cfg, e_list, p_list):
+    cur = os.path.realpath(cfg.get("esys_dir") or "")
+    e = next((x for x in e_list if os.path.realpath(x["path"]) == cur), None)
+    if not e:
+        e = next((x for x in e_list if x["ok"]), e_list[0] if e_list else None)
+    cur = os.path.realpath(config.psdzdata_dir(cfg) or "")
+    p = next((x for x in p_list if os.path.realpath(x["path"]) == cur), None)
+    if not p:
+        p = next((x for x in p_list if x["ok"]), p_list[0] if p_list else None)
+    return e, p
+
+
+def running():
+    try:
+        return subprocess.run(["pgrep", "-f", "com.bmw.esys.gui|esys/bootstrap.js"], capture_output=True,
+                              timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def state(cfg):
+    import updater
+    e_list, p_list = installs.esys_list(cfg), installs.psdz_list(cfg)
+    e, p = selection(cfg, e_list, p_list)
+    for x in e_list:
+        f = installs.fit(x, p)
+        x.update(fit=f, fitText=x["problem"] or installs.FIT_TEXT[f], short=tilde(x["path"]))
+    for x in p_list:
+        x.update(recommended=installs.recommended(x), short=tilde(x["path"]))
+    text, level, better = installs.advice(e, p, e_list)
+    return {
+        "esys": e_list, "psdz": p_list,
+        "selEsys": e["path"] if e else None, "selPsdz": p["path"] if p else None,
+        "advice": {"text": text, "level": level, "better": better["path"] if better else None,
+                   "betterName": better["name"] if better else None},
+        "ready": bool(e and e["ok"] and p and p["ok"]),
+        "combo": f"{e['name'] if e else 'No E-Sys'} with {p['name'] if p else 'no psdzdata'}",
+        "settings": dict({k: esys.option(cfg, k) for k in SWITCHES},
+                         english=cfg.get("esys_language") == "en", dataDir=tilde(config.esys_home(cfg))),
+        "versions": {"defs": updater.installed().get("version", "?"),
+                     "app": updater.launcher_installed() or "source checkout"},
+        "running": running(),
+    }
+
+
+def launch(cfg):
+    e_list, p_list = installs.esys_list(cfg), installs.psdz_list(cfg)
+    e, p = selection(cfg, e_list, p_list)
+    if not (e and e["ok"] and p and p["ok"]):
+        raise SystemExit("Pick an E-Sys and a psdzdata that are ready first.")
+    cfg["esys_dir"], cfg["psdzdata_dir"] = e["path"], p["path"]
+    config.save(cfg)
+    say(f"Starting {e['name']} with {p['name']}…")
+    if esys.option(cfg, "launch_labels"):
+        esys.prepare(cfg, say)
+    pr = esys.launch(cfg)
+    for _ in range(12):                    # a start that fails does so within seconds
+        if pr.poll() is not None:
+            if pr.returncode:
+                raise SystemExit(f"E-Sys stopped during startup (exit {pr.returncode}): "
+                                 + " | ".join(esys.log_tail(cfg, 3)))
+            break
+        time.sleep(1)
+    return {"pid": pr.pid, "text": f"{e['name']} is running with {p['name']}."}
+
+
+def main(argv):
+    if not argv:
+        raise SystemExit(__doc__)
+    cmd, args = argv[0], argv[1:]
+    cfg = config.load()
+    if cmd == "state":
+        return state(cfg)
+    if cmd in ("select-esys", "select-psdz"):
+        cfg["esys_dir" if cmd == "select-esys" else "psdzdata_dir"] = args[0]
+        config.save(cfg)
+        return state(cfg)
+    if cmd == "import":
+        added = installs.import_source(cfg, args[0], out=say)
+        cfg["esys_dir"] = added[0]
+        config.save(cfg)
+        return {"added": [installs.esys_entry(a)["name"] for a in added], "state": state(cfg)}
+    if cmd == "add-psdz":
+        roots = installs.add_psdz(cfg, args[0])
+        good = [r for r in roots if installs.is_psdz(r)]
+        if good:
+            cfg["psdzdata_dir"] = good[0]
+        config.save(cfg)
+        return state(cfg)
+    if cmd == "remove-esys":
+        installs.remove_esys(cfg, args[0], trash="--trash" in args)
+        config.save(cfg)
+        return state(cfg)
+    if cmd == "remove-psdz":
+        installs.remove_psdz(cfg, args[0])
+        config.save(cfg)
+        return state(cfg)
+    if cmd == "set":
+        key, val = args[0], json.loads(args[1])
+        if key == "english":
+            cfg["esys_language"] = "en" if val else ""
+        elif key in SWITCHES:
+            cfg[key] = bool(val)
+            if key == "launch_labels":
+                cfg["launch_on_demand"] = bool(val)
+        else:
+            raise SystemExit(f"unknown setting {key}")
+        config.save(cfg)
+        return state(cfg)
+    if cmd == "data-dir":
+        cfg["esys_data_dir"] = args[0]
+        config.save(cfg)
+        return state(cfg)
+    if cmd == "cheats":
+        codes = cheats.load(cfg)
+        return {"codes": [dict(r, fn=[{"group": g, "name": n, "value": v, "where": w} for g, n, v, w in r["fn"]],
+                               text=cheats.as_text(r)) for r in codes],
+                "ecus": cheats.ecus(codes, 8)}
+    if cmd == "launch":
+        return launch(cfg)
+    if cmd in ("check-defs", "update-defs", "refresh-defs"):
+        import pipeline
+        import updater
+        if cmd == "check-defs":
+            cur, new, avail = updater.check(cfg)
+            return {"current": cur, "latest": new, "available": bool(avail)}
+        if cmd == "update-defs":
+            if updater.update(cfg, say):
+                pipeline.refresh(say)
+            return {"current": updater.installed().get("version", "?")}
+        if pipeline.needs_refresh():
+            pipeline.refresh(say)
+        return {}
+    if cmd in ("check-app", "app-download"):
+        import updater
+        if cmd == "check-app":
+            if updater.launcher_blocker(cfg):
+                return {"current": updater.launcher_installed(), "latest": None, "available": False}
+            cur, new, avail = updater.launcher_check()
+            return {"current": cur, "latest": new, "available": bool(avail)}
+        updater.launcher_update(cfg, say, version=args[0] if args else None)
+        return {}
+    raise SystemExit(f"unknown command {cmd}\n{__doc__}")
+
+
+if __name__ == "__main__":
+    real_stdout = sys.stdout
+    sys.stdout = sys.stderr                # stray prints from the libraries don't break the JSON lines
+    try:
+        res = main(sys.argv[1:])
+        sys.stdout = real_stdout
+        emit(result=res)
+    except SystemExit as e:
+        sys.stdout = real_stdout
+        emit(error=str(e.code) if e.code not in (None, 0) else "")
+    except Exception as e:  # noqa: BLE001
+        sys.stdout = real_stdout
+        emit(error=f"{type(e).__name__}: {e}")
