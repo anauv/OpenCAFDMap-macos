@@ -26,16 +26,20 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           pre=""; case "$TAG" in *-*) pre="--prerelease" ;; esac
-          gh release create "$TAG" dist/OpenLauncher-macOS.zip dist/OpenLauncher-macOS.zip.sha256 $pre \
-            --title "OpenLauncher for macOS $TAG" --notes "$(cat <<'NOTES'
+          cat > notes.md <<'NOTES'
           ## Install
           1. Download **OpenLauncher-macOS.zip** below and unzip it.
           2. Move **OpenLauncher.app** to Applications.
-          3. The app isn't notarized by Apple: the first time, right-click it and choose **Open**
+          3. The app is not notarized by Apple: the first time, right-click it and choose **Open**
              (or System Settings > Privacy & Security > **Open Anyway**).
           4. In OpenLauncher, set your E-Sys folder (copied from Windows), the E-Sys data folder and psdzdata.
 
           **Upgrading:** replace OpenLauncher.app with the new one. Settings, workspace and definitions in
           ~/Library/Application Support/OpenLauncher are kept.
+
+          Unofficial macOS port of [Open CAFD Map / OpenLauncher](https://github.com/shamair28/OpenCAFDMap) (MIT).
+          Includes Azul Zulu 11 JRE with JavaFX and python-build-standalone (open source).
           NOTES
-          )"
+          sed -i '' 's/^          //' notes.md
+          gh release create "$TAG" dist/OpenLauncher-macOS.zip dist/OpenLauncher-macOS.zip.sha256 $pre \
+            --title "OpenLauncher for macOS $TAG" --notes-file notes.md
