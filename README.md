@@ -19,10 +19,11 @@ F- and G-chassis CAFDs that current psdzdata ships as a tree of dots.
 
 | Part | What for |
 |---|---|
-| OpenLauncher (SwiftUI) | Your E-Sys versions and psdzdata folders, importing E-Sys, cheat codes, starting E-Sys, updates, and Mac screens for connecting, reading and coding with E-Sys as the engine |
+| OpenLauncher (SwiftUI) | Your E-Sys versions and psdzdata folders, importing E-Sys, cheat codes, starting E-Sys, updates |
 | **7-Zip** ([7zz](https://github.com/ip7z/7zip), open source, LGPL) | Unpacks E-Sys and psdzdata archives when you import them |
 | **innoextract** ([innoextract](https://constexpr.org/innoextract/), open source, zlib) | Unpacks the E-Sys installer (.exe, Inno Setup) |
 | **Java 11 with JavaFX** ([Azul Zulu](https://www.azul.com/downloads/), open source, GPLv2 + Classpath Exception) | E-Sys is a Java program. Its own `jre` folder only runs on Windows; this one runs E-Sys natively on Apple silicon |
+| **FlatLaf** ([FlatLaf](https://www.formdev.com/flatlaf/), open source, Apache 2.0) | The modern macOS look for E-Sys's own window (Settings > **Modern look**) |
 | **Python** ([python-build-standalone](https://github.com/astral-sh/python-build-standalone), open source) | The work behind the window: importing, preparing E-Sys, labelling CAFDs |
 | Open CAFD Map names and definitions | Community names, BMW's untrimmed names, value labels from BMW's coding rules |
 
@@ -98,29 +99,6 @@ default `~/Documents/E-Sys Data`, as `config/Esys.properties` still has Windows 
 
 Your own names go in `my_names.tsv` in the workspace; press **Apply names** and reopen the CAFD.
 
-## Vehicle screens (E-Sys as the engine)
-
-The **Vehicle** section in the sidebar is a Mac front end for E-Sys. **Start E-Sys** there runs E-Sys with its
-window hidden; the app's screens drive it:
-
-| Screen | What it does |
-|---|---|
-| Connection | Pick the target (series and I-step from your psdzdata) and the interface (ENET cable / gateway address, ICOM), connect and disconnect |
-| Vehicle (FA / SVT) | Read the vehicle order and the control units |
-| Coding | Pick control units, read their coding data, code (FA or edited NCD) after a confirmation |
-| Coding Editor | The NCD with readable names: search, aktiv / nicht_aktiv at a glance, change a value or raw bytes, save. Cheat codes for that CAFD version on the right, checked step by step; **Apply** sets them in the open NCD |
-| All E-Sys Functions | Every E-Sys function; those without a screen yet open in E-Sys's own window |
-
-- Every check, question and progress window is E-Sys's own: they appear as Mac sheets in the app and your answer
-  goes back to E-Sys. Nothing is sent to the car until you code; Apply and value changes only edit the open NCD.
-- **E-Sys Window** in the toolbar shows E-Sys's own window at any time, and hides it again.
-- How it works: `esys/engine.js` (loaded by the agent) runs a small API on 127.0.0.1 with a random token, written to
-  `workspace/engine.json`. It presses E-Sys's own buttons by the automation names E-Sys gives them and reads E-Sys's
-  own trees, so E-Sys's logic stays in charge.
-- **Adding a function**: an engine module in `esys/engine/<name>.js` (`engine.op("name.action", fn, {ui: true})`)
-  and a SwiftUI view, registered with one line in `VehicleFeatures.all` (`Features.swift`). The generic `ui.*` ops
-  (`ui.click`, `ui.setText`, `ui.select`, `ui.tree`, `ui.get` by automation name) often make the module unnecessary.
-
 ## How E-Sys is started
 
 - OpenLauncher reads your E-Sys folder's own `E-Sys.bat` for the classpath, VM options and main class, and starts
@@ -132,6 +110,9 @@ window hidden; the app's screens drive it:
   work with a right click, a two-finger click or Control-click.
 - Finder file dialogs: when E-Sys opens or saves a file, macOS's own open/save panel is shown instead of E-Sys's
   Windows-style file chooser (Settings > **Finder file dialogs**, on by default).
+- Modern look (Settings > **Modern look**, on by default): E-Sys's window gets FlatLaf's macOS theme, light or dark
+  like your Mac, with a calm sidebar for E-Sys's navigation bar. E-Sys only picks a look on Windows and Linux, so on a
+  Mac this is set before its window is built; nothing in E-Sys is changed.
 - A Mac-like E-Sys: its menus in the menu bar at the top of the screen, its own icon and name in the Dock, and the
   title bar following light/dark mode.
 - **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started

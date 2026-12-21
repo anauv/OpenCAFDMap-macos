@@ -51,6 +51,7 @@ struct Settings: Codable, Hashable {
     var launch_labels: Bool
     var launch_mac_dialogs: Bool
     var launch_mac_menubar: Bool
+    var launch_mac_theme: Bool?
     var launch_backup: Bool
     var english: Bool
     var dataDir: String
@@ -155,6 +156,7 @@ final class Store {
             "launch_labels": \.launch_labels, "launch_mac_dialogs": \.launch_mac_dialogs,
             "launch_mac_menubar": \.launch_mac_menubar, "launch_backup": \.launch_backup, "english": \.english]
         if let kp = paths[key] { state?.settings[keyPath: kp] = value }   // the switch moves at once
+        if key == "launch_mac_theme" { state?.settings.launch_mac_theme = value }
         await act(["set", key, value ? "true" : "false"])
     }
     func removeEsys(_ e: ESys, trash: Bool = false) async { await act(["remove-esys", e.path] + (trash ? ["--trash"] : [])) }

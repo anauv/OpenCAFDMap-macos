@@ -24,3 +24,6 @@ dist/
 
 # macOS app build
 macos/.cache/
+
+# fetched by macos/build_app.sh
+esys/lib/

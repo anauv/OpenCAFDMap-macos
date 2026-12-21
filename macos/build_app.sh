@@ -114,6 +114,11 @@ fi
 rsync -a --exclude .git --exclude .github --exclude tests --exclude workspace --exclude config.json --exclude dist \
       --exclude 'macos/.cache' --exclude 'macos/OpenLauncherApp/.build' \
       --exclude '__pycache__' --exclude '*.pyc' "$SRC/" "$R/app/"
+# FlatLaf (Apache 2.0): the modern look for E-Sys (esys/macos.js, Settings > Modern look)
+FLATLAF_VER=3.5.4
+fetch "https://repo1.maven.org/maven2/com/formdev/flatlaf/$FLATLAF_VER/flatlaf-$FLATLAF_VER.jar" "$CACHE/flatlaf-$FLATLAF_VER.jar" \
+      3c34b6aeb2f170a954c4358647eb43b68b447a2c351ff311072f7157a5d4e2fe
+mkdir -p "$R/app/esys/lib" && cp "$CACHE/flatlaf-$FLATLAF_VER.jar" "$R/app/esys/lib/flatlaf.jar"
 date -u +%Y%m%d%H%M%S > "$R/app/.app_build"
 echo "$VER" > "$R/app/VERSION"
 

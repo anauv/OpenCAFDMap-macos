@@ -8,8 +8,7 @@ Every line on stdout is a JSON object: {"msg": "..."} while it works, then {"res
     backend.py import SRC                    folder, archive or Windows installer -> E-Sys list
     backend.py add-psdz PATH [--to STORE]    psdzdata folder or archive -> copied into OpenLauncher's psdzdata folder
                                              (STORE from drives; default ~/OpenLauncher/psdzdata)
-    backend.py launch [--engine]             start E-Sys (--engine: its window hidden, the app drives it)
-    backend.py engine-file                   where a running E-Sys writes its engine port and token
+    backend.py launch                        start E-Sys
     backend.py drives                        where psdzdata can go: this Mac and connected drives
     backend.py remove-esys PATH [--trash] | remove-psdz PATH
     backend.py set KEY JSON                  a setting (launch_labels, launch_mac_dialogs, ..., esys_language)
@@ -33,7 +32,7 @@ import config  # noqa: E402
 import esys  # noqa: E402
 import installs  # noqa: E402
 
-SWITCHES = ("launch_labels", "launch_mac_dialogs", "launch_mac_menubar", "launch_backup")
+SWITCHES = ("launch_labels", "launch_mac_dialogs", "launch_mac_menubar", "launch_mac_theme", "launch_backup")
 
 
 def emit(**kw):
@@ -104,7 +103,7 @@ def cheat_list(cfg):
             "folder": cfg.get("cheat_sheets_dir") or ""}
 
 
-def launch(cfg, engine=False):
+def launch(cfg):
     e_list, p_list = installs.esys_list(cfg), installs.psdz_list(cfg)
     e, p = selection(cfg, e_list, p_list)
     if not (e and e["ok"] and p and p["ok"]):
@@ -114,7 +113,7 @@ def launch(cfg, engine=False):
     say(f"Starting {e['name']} with {p['name']}…")
     if esys.option(cfg, "launch_labels"):
         esys.prepare(cfg, say)
-    pr = esys.launch(cfg, engine=engine)
+    pr = esys.launch(cfg)
     for _ in range(12):                    # a start that fails does so within seconds
         if pr.poll() is not None:
             if pr.returncode:
@@ -122,7 +121,7 @@ def launch(cfg, engine=False):
                                  + " | ".join(esys.log_tail(cfg, 3)))
             break
         time.sleep(1)
-    return {"pid": pr.pid, "text": f"{e['name']} is running with {p['name']}.", "engineFile": esys.engine_file(cfg)}
+    return {"pid": pr.pid, "text": f"{e['name']} is running with {p['name']}."}
 
 
 def main(argv):
@@ -208,9 +207,7 @@ def main(argv):
         config.save(cfg)
         return dict(cheat_list(cfg), picked=picked)
     if cmd == "launch":
-        return launch(cfg, engine="--engine" in args)
-    if cmd == "engine-file":
-        return {"path": esys.engine_file(cfg)}
+        return launch(cfg)
     if cmd in ("check-defs", "update-defs", "refresh-defs"):
         import pipeline
         import updater

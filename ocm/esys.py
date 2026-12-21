@@ -360,6 +360,7 @@ LAUNCH_OPTIONS = [  # key, label, help
     ("launch_on_demand", "Build labels on demand", "New CAFD versions are labelled in the background"),
     ("launch_tools", "Additional Utilities", "Compare NCD, Cheat Sheet, FA Helper and DTC in E-Sys's navigation bar"),
     ("launch_backup", "FA / SVT auto-backup", "Copies every FA / SVT read from the car to FA/FABak and SVT/SVTBak"),
+    ("launch_mac_theme", "Modern look", "a modern macOS look for E-Sys, light or dark like your Mac"),
     ("launch_mac_dialogs", "Finder file dialogs", "macOS's own open/save panels instead of E-Sys's Swing file chooser"),
 ]
 OPTION_LABELS = {k: label for k, label, _ in LAUNCH_OPTIONS}
@@ -437,6 +438,25 @@ def esys_language_value(text):
     return ""
 
 
+FLATLAF = os.path.join(config.ESYS_SCRIPTS, "lib", "flatlaf.jar")   # FlatLaf (Apache 2.0), fetched by macos/build_app.sh
+
+
+def mac_dark():
+    """True when macOS is in dark mode."""
+    try:
+        r = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True, timeout=5)
+        return r.stdout.strip().lower() == "dark"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def mac_theme(cfg):
+    """'light' or 'dark' for esys/macos.js (the modern look), '' when it's off or FlatLaf isn't there."""
+    if not option(cfg, "launch_mac_theme") or not os.path.exists(FLATLAF):
+        return ""
+    return "dark" if mac_dark() else "light"
+
+
 def mac_vm_options(icon=None, menubar=True):
     """A Mac-like E-Sys: its name (and icon) in the Dock, its menus in the menu bar at the top of the screen, and the
     window title bar following macOS's light/dark appearance."""
@@ -498,12 +518,7 @@ def vm_options(cfg, spec):
     return opts
 
 
-def engine_file(cfg):
-    """Port and token of the engine bridge (esys/engine.js) of the E-Sys that's running; removed when it quits."""
-    return os.path.join(config.Paths(cfg).workspace, "engine.json")
-
-
-def launch_command(cfg, spec=None, engine=False):
+def launch_command(cfg, spec=None):
     d = check_esys(cfg)
     check_java(d)
     spec = spec or launch_spec(d)
@@ -531,15 +546,14 @@ def launch_command(cfg, spec=None, engine=False):
         f"-Docm.testedEsys={','.join(TESTED_ESYS)}",
         f"-Docm.tryUntested={'1' if cfg.get('try_untested_esys') else '0'}",
         f"-Docm.mac.nativeDialogs={int(option(cfg, 'launch_mac_dialogs'))}",   # esys/macos.js
+        f"-Docm.mac.theme={mac_theme(cfg)}",                  # esys/macos.js: modern look (FlatLaf), '' = off
         f"-Docm.esysLanguage={esys_language_value(cfg.get('esys_language'))}",
-        f"-Docm.engineFile={engine_file(cfg)}",               # esys/engine.js: the app's local API to this E-Sys
-        f"-Docm.engine.hidden={int(bool(engine))}",           # the app drives E-Sys, its window stays hidden
     ] + nashorn_options(d) + mac_vm_options(dock_icon(cfg), option(cfg, 'launch_mac_menubar')) + [
         f"-Docm.esys.{k}={v}" for k, v in native_home_overrides(cfg).items()]    # bootstrap.js
     if option(cfg, "launch_labels") and option(cfg, "launch_on_demand"):   # CAFDs without a definition get one on demand
         props.append(f"-Docm.runtime={os.path.join(p.workspace, 'runtime_cafd', cfg['series'])}")
     return [javaw] + vm_options(cfg, spec) + props + [
-        "-cp", CP_SEP.join(spec["classpath"]), f"-splash:{splash_image()}",
+        "-cp", CP_SEP.join(spec["classpath"] + ([FLATLAF] if mac_theme(cfg) else [])), f"-splash:{splash_image()}",
         "jdk.nashorn.tools.Shell", os.path.join(config.ESYS_SCRIPTS, "bootstrap.js")]
 
 
@@ -547,12 +561,12 @@ def esys_log(cfg):
     return os.path.join(config.Paths(cfg).logs, "esys.log")
 
 
-def launch(cfg=None, engine=False):
+def launch(cfg=None):
     """Start E-Sys. Its console output goes to logs\\esys.log (the previous run's is kept as esys.prev.log)."""
     cfg = cfg or config.load()
     d = check_esys(cfg)
     spec = launch_spec(d)
-    cmd = launch_command(cfg, spec, engine=engine)
+    cmd = launch_command(cfg, spec)
     log = esys_log(cfg)
     if os.path.exists(log):
         try:

@@ -1033,10 +1033,7 @@
     }}));
   }
 
-  // what tools.js offers the engine bridge (e.g. shared.cheat: the cheat code checks of esys/cheatsheet.js)
-  var SHARED = {
-    label: function (c) { if (LABELS && c) scanContainer(c); }   // engine/fdl.js: names on the tree right away
-  };
+  var SHARED = {};   // what tools.js shares between its parts (shared.cheat: esys/cheatsheet.js)
   // OpenLauncher section in E-Sys's navigation bar (esys/tools.js). Optional: any problem only disables the tools.
   var tools = null;
   try {
@@ -1051,20 +1048,6 @@
     }
   } catch (eTools) {
     log("OpenLauncher tools not loaded: " + eTools);
-  }
-
-  // Engine bridge for the OpenLauncher app (esys/engine.js): a local API that drives this E-Sys. Optional.
-  var engineObj = null;
-  try {
-    var engineFile = new File(SCRIPT_FILE.getParentFile(), "engine.js");
-    if (engineFile.exists() && feature("engine") && System.getProperty("ocm.engineFile")) {
-      var prevEngine = System.getProperties().get("ocm.engineStop");   // hot reload: the earlier bridge goes first
-      if (prevEngine) { try { prevEngine.run(); } catch (eStop) {} }
-      engineObj = load(engineFile.getPath())({ log: log, shared: SHARED });
-      System.getProperties().put("ocm.engineStop", new java.lang.Runnable({ run: engineObj.stop }));
-    }
-  } catch (eEngine) {
-    log("Engine bridge not loaded: " + eEngine);
   }
 
   // FA / SVT read from the vehicle -> copy in E-Sys's data folder (esys/backup.js). Optional like the tools.
@@ -1084,7 +1067,6 @@
     run: function() {
       try {
         if (tools) tools.tick();
-        if (engineObj) engineObj.tick();
       } catch (eT) {
         log("Tools error: " + eT);
         tools = null;
@@ -1098,8 +1080,7 @@
       try {
         var wins = LABELS ? Window.getWindows() : [];   // labels off (Launch options): leave E-Sys's trees as they are
         for (var i = 0; i < wins.length; i++) {
-          // engine mode: E-Sys's window is hidden but the app shows its trees, so they get their labels too
-          if (wins[i].isShowing() || (engineObj && wins[i] instanceof java.awt.Frame && wins[i].getClass().getName().indexOf("EsysFrame") >= 0)) {
+          if (wins[i].isShowing()) {
             scanContainer(wins[i]);
           }
         }

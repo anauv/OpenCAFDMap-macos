@@ -27,6 +27,11 @@ struct SettingsPage: View {
                     Text("Readable names in CAFDs")
                     Text("Each CAFD version is labelled once, the first time you open it, and kept for next time.")
                 }
+                Toggle(isOn: Binding(get: { store.state?.settings.launch_mac_theme ?? true },
+                                     set: { v in Task { await store.setOption("launch_mac_theme", v) } })) {
+                    Text("Modern look")
+                    Text("E-Sys in a clean macOS style, light or dark like your Mac.")
+                }
                 Toggle(isOn: toggle("launch_mac_dialogs", \.launch_mac_dialogs)) {
                     Text("Finder open and save dialogs")
                 }

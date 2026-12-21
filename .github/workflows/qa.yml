@@ -19,4 +19,4 @@ jobs:
       - name: Regression tests
         run: python -m unittest discover -s tests -v
       - name: Shell scripts
-        run: bash -n macos/build_app.sh && bash -n macos/OpenLauncher.sh
+        run: bash -n macos/build_app.sh
