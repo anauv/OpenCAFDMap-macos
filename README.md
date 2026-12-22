@@ -124,10 +124,17 @@ Your own names go in `my_names.tsv` in the workspace; press **Apply names** and 
   without a known name keeps its number (`esys/values.js`).
 - E-Sys's help button and Help > Help work: E-Sys's own manual opens in your browser, at the page of the module you're in,
   with its contents on the left. (E-Sys starts Windows' help viewer for this; `esys/bin/hh` takes its place.)
+- "Restart E-Sys now?" after a change in E-Sys's Options works: E-Sys closes and starts again (`esys/bin/cmd`).
+- The Log-Viewer shows your logs: its folder list still had `C:\Data\Logs`, so OpenLauncher keeps one for this Mac in
+  `~/Esys`, E-Sys's own folder for personal settings. **Open in Editor** opens the log you clicked.
+- The Log-Viewer and the File-Explorer open files in the Mac's text editor and default browser, unless you set others in
+  E-Sys's Options.
 - A Mac-like E-Sys: its menus in the menu bar at the top of the screen, its own icon and name in the Dock, and the
   title bar following light/dark mode.
 - **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started
   by OpenLauncher; it renames tree nodes in memory and never changes coding data or what E-Sys sends to the car.
+  E-Sys saves its own settings there when it closes (`config/Esys.properties`); what OpenLauncher sets for the Mac is
+  kept out of that, only what you change in E-Sys's Options goes in.
 - Logs: `esys.log` and `agent.log` in the workspace's `logs` folder (**Logs** button).
 
 ## Where your files are

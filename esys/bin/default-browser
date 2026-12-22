@@ -1,0 +1,6 @@
+#!/bin/sh
+# E-Sys's browser when none is set in its Options (ocm/esys.py), and for its manual: the Mac's default browser.
+app=$(/usr/bin/osascript -l JavaScript -e 'ObjC.import("AppKit");
+  $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("https://localhost")).path.js' 2>/dev/null)
+[ -n "$app" ] && exec /usr/bin/open -a "$app" "$*"
+exec /usr/bin/open "$*"

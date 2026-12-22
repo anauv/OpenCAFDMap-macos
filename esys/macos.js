@@ -15,7 +15,10 @@
 //    thread. If E-Sys changes its menus at that moment, the two wait for each other and E-Sys freezes for good. E-Sys's
 //    menu bar now first lets JavaFX finish what it's doing.
 // 5. Coding values (esys/values.js): readable names and wide, easy to click fields in the FDL-Editor.
-// 1 and 2 work through one EventQueue pushed in front of AWT's.
+// 6. Log-Viewer > right-click > Open in Editor opens the file that was clicked. E-Sys takes the one that was last shown
+//    with a double-click, or does nothing when there's none.
+// 7. The start screen: E-Sys writes what it's doing at a fixed place on the left; here it's in the middle.
+// 1, 2 and 6 work through one EventQueue pushed in front of AWT's.
 (function () {
   var System = java.lang.System;
   if (String(System.getProperty("os.name")).indexOf("Mac") !== 0) return;
@@ -106,6 +109,68 @@
     load(new java.io.File(new java.io.File(String(System.getProperty("ocm.agent"))).getParentFile(), "values.js").getPath())({ note: note });
   } catch (eValues) { note("Coding values: not active: " + eValues); }
 
+  // ---------------------------------------------------------------- 7. start screen: text in the middle
+  // E-Sys asks Java's SplashScreen for a Graphics2D. That comes from the splash's own picture, so the splash gets one
+  // that hands out ours: everything goes on to the real one, only the text is moved and the line it's on cleared whole.
+  function centredSplash() {
+    var splash = java.awt.SplashScreen.getSplashScreen();
+    if (!splash) return;
+    splash.createGraphics().dispose();                      // Java makes the picture now, in the size of this screen
+    var u = Java.type("sun.misc.Unsafe").class.getDeclaredField("theUnsafe");
+    u.setAccessible(true);
+    u = u.get(null);
+    var at = u.objectFieldOffset(java.awt.SplashScreen.class.getDeclaredField("image"));
+    var old = u.getObject(splash, at), G2 = java.awt.Graphics2D, BI = java.awt.image.BufferedImage;
+    function wrap(g) {
+      var clearing = false, own = {};
+      Java.from(G2.class.getMethods()).forEach(function (m) {
+        if (java.lang.reflect.Modifier.isAbstract(m.getModifiers())) {
+          var name = String(m.getName());
+          own[name] = function (a, b, c, d, e, f, h, i, j, k, l) {      // Java picks the right one of several by itself
+            switch (arguments.length) {
+              case 0: return g[name]();
+              case 1: return g[name](a);
+              case 2: return g[name](a, b);
+              case 3: return g[name](a, b, c);
+              case 4: return g[name](a, b, c, d);
+              case 5: return g[name](a, b, c, d, e);
+              case 6: return g[name](a, b, c, d, e, f);
+              case 8: return g[name](a, b, c, d, e, f, h, i);
+              case 10: return g[name](a, b, c, d, e, f, h, i, j, k);
+              case 11: return g[name](a, b, c, d, e, f, h, i, j, k, l);
+              default: return g[name](a, b, c, d, e, f, h);
+            }
+          };
+        }
+      });
+      function width() { return old.getWidth() / g.getTransform().getScaleX(); }
+      own.setComposite = function (c) { clearing = c === java.awt.AlphaComposite.Clear; g.setComposite(c); };
+      own.setPaintMode = function () { clearing = false; g.setPaintMode(); };
+      own.fillRect = function (x, y, w, h) { if (clearing) g.fillRect(0, y, Math.ceil(width()), h); else g.fillRect(x, y, w, h); };
+      own.drawString = function (text, x, y) {
+        if (!(typeof text === "string" || text instanceof java.lang.String)) return g.drawString(text, x, y);
+        g["drawString(String,float,float)"](text, (width() - g.getFontMetrics().stringWidth(text)) / 2, y);
+      };
+      return new (Java.extend(G2))(own);
+    }
+    var Picture = Java.extend(BI);
+    var pic = new Picture(old.getWidth(), old.getHeight(), old.getType()) {
+      createGraphics: function () { return wrap(Java.super(pic).createGraphics()); }
+    };
+    // First what E-Sys does with it, on a picture of our own: an error here must never stop E-Sys from starting
+    var trial = wrap(new BI(old.getWidth(), old.getHeight(), old.getType()).createGraphics());
+    trial.scale(1, 1);
+    trial.setComposite(java.awt.AlphaComposite.Clear);
+    trial.fillRect(140, 180, 200, 40);
+    trial.setPaintMode();
+    trial.setColor(java.awt.Color.BLACK);
+    trial.setFont(trial.getFont());
+    trial.drawString("E-Sys", 140, 190);
+    trial.dispose();
+    u.putObject(splash, at, pic);
+  }
+  try { centredSplash(); } catch (eSplash) { note("Start screen: text stays where E-Sys puts it: " + eSplash); }
+
   // ---------------------------------------------------------------- 1. right-click menus
   function popupRelease(e) {
     if (!(e instanceof ME) || e.getID() !== ME.MOUSE_RELEASED || e.isPopupTrigger()) return null;
@@ -113,6 +178,28 @@
     if (e.getButton() !== ME.BUTTON3 && !ctrlClick) return null;
     return new ME(e.getComponent(), e.getID(), e.getWhen(), e.getModifiers(), e.getX(), e.getY(),
                   e.getXOnScreen(), e.getYOnScreen(), e.getClickCount(), true, e.getButton());
+  }
+
+  // ---------------------------------------------------------------- 6. Log-Viewer: open the clicked file
+  function logMenu(e) {                 // after E-Sys has put up its menu (a new one each time)
+    var tree = e.getComponent(), view = tree;
+    if (!(tree instanceof javax.swing.JTree)) return;
+    while (view && String(view.getClass().getName()) !== "com.bmw.esys.gui.logexp.LogView") view = view.getParent();
+    if (!view) return;
+    function field(name) { var f = view.getClass().getDeclaredField(name); f.setAccessible(true); return f; }
+    var menu = field("contextMenu").get(view), node = field("popupNode").get(view), shown = field("selectedLogFileName");
+    var text = String(Java.type("com.bmw.esys.gui.Messages").getString("LogViewerFolderDialog.4"));
+    if (!menu || !node) return;
+    Java.from(menu.getComponents()).forEach(function (item) {
+      if (!(item instanceof javax.swing.JMenuItem) || String(item.getText()) !== text) return;
+      var own = Java.from(item.getActionListeners());
+      own.forEach(function (l) { item.removeActionListener(l); });
+      item.addActionListener(function (ev) {
+        var before = shown.get(view);
+        shown.set(view, String(node.getUserObject()));
+        try { own.forEach(function (l) { l.actionPerformed(ev); }); } finally { shown.set(view, before); }
+      });
+    });
   }
 
   // ---------------------------------------------------------------- 2. Finder file dialogs
@@ -198,6 +285,7 @@
         var fixed = null;
         try { fixed = popupRelease(e); } catch (x) {}
         Java.super(q).dispatchEvent(fixed || e);
+        if (fixed) try { logMenu(fixed); } catch (x) { note("Log-Viewer menu: " + x); }
         try { onWindowOpened(e); } catch (x) { note("macOS file dialog: " + x); }
       }
     };

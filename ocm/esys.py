@@ -14,6 +14,8 @@ How the labelling gets into E-Sys
 """
 import datetime
 import functools
+import html
+import json
 import os
 import re
 import shlex
@@ -321,9 +323,9 @@ def env_for(esys_dir):
     env = dict(os.environ)
     jre = jre_dir(esys_dir)
     env["JAVA_HOME"] = jre
-    # esys/bin: stand-ins for Windows programs that E-Sys starts (hh, its help viewer)
-    env["PATH"] = os.pathsep.join([os.path.join(jre, "bin"), os.path.join(config.ESYS_SCRIPTS, "bin"),
-                                   env.get("PATH", "")])
+    # esys/bin: stand-ins for the Windows programs that E-Sys starts (hh, cmd) and the Mac's own editor and browser
+    ours = [os.path.join(jre, "bin"), os.path.join(config.ESYS_SCRIPTS, "bin")]
+    env["PATH"] = os.pathsep.join(ours + [p for p in env.get("PATH", "").split(os.pathsep) if p not in ours])
     env["OCM_PYTHON"] = sys.executable
     for k in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"):
         env.pop(k, None)  # start from a clean JVM: nobody else's agents in our process
@@ -486,12 +488,54 @@ def dock_icon(cfg):
         return None
 
 
+# The folders of E-Sys's Log-Viewer. E-Sys keeps the list in its config folder, or in ~/Esys, its own folder for
+# per-user settings, when config.type.logconfigs is "user".
+USER_LOGCONFIGS = os.path.join(os.path.expanduser("~"), "Esys", "logconfigs.xml")
+LOGCONFIGS_MARK = "<!-- Written by OpenLauncher at every start. Changed in E-Sys's Log-Viewer, it is left alone. -->"
+
+
+def _windows_log_folders(cfg):
+    """config/logconfigs.xml when it still has Windows folders (C:\\Data\\Logs: an empty Log-Viewer), else ''."""
+    path = os.path.join(cfg.get("esys_dir") or "", "config", "logconfigs.xml")
+    if not os.path.isfile(path) or config.esys_properties(cfg).get("config.type.logconfigs", "app") != "app":
+        return ""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    return text if any(config._is_win_path(p.strip()) for p in re.findall(r"<path>(.*?)</path>", text, re.S)) else ""
+
+
+def write_log_folders(cfg):
+    """The same list with the folders in E-Sys's data folder on this Mac, in ~/Esys. One that E-Sys saved itself (a
+    folder was added in the Log-Viewer) no longer has our mark and stays as it is."""
+    text = _windows_log_folders(cfg)
+    if not text:
+        return
+    if os.path.exists(USER_LOGCONFIGS):
+        with open(USER_LOGCONFIGS, encoding="utf-8", errors="replace") as f:
+            if LOGCONFIGS_MARK not in f.read():
+                return
+
+    def here(m):
+        p = html.unescape(m.group(1)).strip()
+        if not config._is_win_path(p):
+            return m.group(0)
+        parts = [x for x in re.split(r"[\\/]+", p) if x][1:]          # C:\Data\Logs: Data is the data folder
+        return f"<path>{html.escape(os.path.join(config.esys_home(cfg), *(parts[1:] or parts)), quote=False)}</path>"
+    text = re.sub(r"<path>(.*?)</path>", here, text, flags=re.S)
+    text = re.sub(r"(<\?xml.*?\?>)?", lambda m: (m.group(0) + "\n" if m.group(0) else "") + LOGCONFIGS_MARK, text, count=1)
+    os.makedirs(os.path.dirname(USER_LOGCONFIGS), exist_ok=True)
+    with open(USER_LOGCONFIGS, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
 def native_home_overrides(cfg):
     """E-Sys settings for E-Sys started by OpenLauncher (in memory, esys/bootstrap.js; Esys.properties isn't changed):
     - skipJavaVersionCheck: E-Sys's own check for the JRE in its Windows jre\\ folder (C009);
     - Path.Home / Path.PsdzHome: Esys.properties copied from Windows has C:\\ paths. E-Sys's data folder from Settings
       (default ~/Documents/E-Sys Data, created if missing), psdzdata from Settings;
-    - other path settings that are still Windows paths (NCD folder, ODX rules) go under the data folder."""
+    - other path settings that are still Windows paths (NCD folder, ODX rules) go under the data folder;
+    - the external editor and the browser: the Mac's own, unless one is set in E-Sys;
+    - config.type.logconfigs: the Log-Viewer's folders from ~/Esys (write_log_folders)."""
     out = {"skipJavaVersionCheck": "true"}
     home = config.esys_home(cfg)
     if home:
@@ -507,6 +551,12 @@ def native_home_overrides(cfg):
     for key, sub in (("Path.NcdRootDir", os.path.join("CAF", "NCD")), ("Path.OdxRules", "Rules")):
         if home and config._is_win_path(props.get(key, "")):
             out[key] = os.path.join(home, sub)
+    # Log-Viewer and File-Explorer: "open with editor / browser" (esys/bin). Without a value E-Sys only says to set one
+    for key, tool in (("Path.ExternalEditor", "default-editor"), ("Path.Browser", "default-browser")):
+        if not config.native(props.get(key, "")):
+            out[key] = tool
+    if os.path.isfile(USER_LOGCONFIGS) and _windows_log_folders(cfg):
+        out["config.type.logconfigs"] = "user"
     return out
 
 
@@ -569,6 +619,10 @@ def launch(cfg=None):
     cfg = cfg or config.load()
     d = check_esys(cfg)
     spec = launch_spec(d)
+    try:
+        write_log_folders(cfg)
+    except OSError:
+        pass   # the Log-Viewer stays empty, E-Sys itself doesn't need it
     cmd = launch_command(cfg, spec)
     log = esys_log(cfg)
     if os.path.exists(log):
@@ -591,7 +645,9 @@ def launch(cfg=None):
              + f"# command: {shlex.join(cmd)}\n\n")
     lf.flush()
     try:
-        return subprocess.Popen(cmd, cwd=spec["cwd"], env=env_for(d), creationflags=NO_WINDOW,
+        # OCM_STARTED: what esys_restart.py starts again
+        env = dict(env_for(d), OCM_STARTED=json.dumps({k: cfg.get(k) or "" for k in ("esys_dir", "psdzdata_dir")}))
+        return subprocess.Popen(cmd, cwd=spec["cwd"], env=env, creationflags=NO_WINDOW,
                                 stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT)
     finally:
         lf.close()   # the child keeps its own handle

@@ -173,12 +173,12 @@ def page_for(arg, cache):
 
 
 def show(path):
-    subprocess.run(["/usr/bin/open", path], check=True)
+    subprocess.run([os.path.join(config.ESYS_SCRIPTS, "bin", "default-browser"), path], check=True)
 
 
-def alert(message):
+def alert(title, message):
     subprocess.run(["/usr/bin/osascript", "-e", "on run a", "-e", "display alert (item 1 of a) message (item 2 of a)",
-                    "-e", "end run", "The manual can't be opened", message], capture_output=True)
+                    "-e", "end run", title, message], capture_output=True)
 
 
 def main():
@@ -193,7 +193,7 @@ def main():
         show(page_for(target, os.path.join(paths.workspace, "help")))
     except (HelpError, OSError, subprocess.SubprocessError) as e:
         print(f"help: {e}", file=sys.stderr)
-        alert(str(e))
+        alert("The manual can't be opened", str(e))
         sys.exit(1)
 
 

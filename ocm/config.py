@@ -164,11 +164,12 @@ def esys_properties(cfg):
     p = os.path.join(cfg["esys_dir"], "config", "Esys.properties")
     props = {}
     if os.path.exists(p):
-        for line in open(p, encoding="latin-1"):
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                props[k.strip()] = v.strip().replace("\\:", ":").replace("\\\\", "\\")
+        with open(p, encoding="latin-1") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    props[k.strip()] = v.strip().replace("\\:", ":").replace("\\\\", "\\")
     return props
 
 

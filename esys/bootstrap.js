@@ -34,7 +34,9 @@
   //  - Path.Home / Path.PsdzHome: config\Esys.properties still has Windows paths (C:\Data);
   //  - skipJavaVersionCheck: E-Sys checks for the exact JRE in its own (Windows) jre\ folder (C009) and has this
   //    setting to skip that check; OpenLauncher starts it with the macOS Java 11 bundled in the app.
-  // They go into E-Sys's settings in memory only, without a change event, so nothing saves them to Esys.properties.
+  //  - Path.ExternalEditor / Path.Browser: the Mac's own when none is set (esys/bin).
+  // They go into E-Sys's settings in memory only, without a change event; keepOut() keeps them out of Esys.properties.
+  var ours = [];
   var esysProps = System.getProperties().stringPropertyNames().toArray();
   for (var k = 0; k < esysProps.length; k++) {
     var name = String(esysProps[k]);
@@ -45,10 +47,54 @@
       PMh.getProperty(key);                             // loads Esys.properties first
       var fh = PMh.class.getDeclaredField("esysPropertiesApp");
       fh.setAccessible(true);
+      var own0 = fh.get(null).getProperty(key);
       fh.get(null).setProperty(key, v);
+      ours.push({ key: key, value: v, own: own0 });
       note("E-Sys " + key + " for this start: " + v);
     } catch (e) { note("E-Sys " + key + ": couldn't set " + v + ": " + e); }
   }
+
+  // E-Sys saves all its settings to Esys.properties when it closes, and with them the ones above. This puts the file's
+  // own value back in what is written, unless it was changed in E-Sys's Options meanwhile.
+  function keepOut() {
+    var f = Java.type("com.bmw.esys.commons.PropertyManager").class.getDeclaredField("esysPropertiesApp");
+    f.setAccessible(true);
+    var now = f.get(null);
+    var kept = new (Java.extend(java.util.Properties))({
+      store: function (out, comments) {
+        var copy = new java.util.Properties();
+        copy.putAll(kept);
+        // Options also "stores" to a byte array, to undo its changes on an error: that copy has to be the real one
+        if (!(out instanceof java.io.ByteArrayOutputStream)) {
+          ours.forEach(function (o) {
+            if (String(copy.getProperty(o.key)) !== o.value) return;
+            if (o.own === null) copy.remove(o.key); else copy.setProperty(o.key, o.own);
+          });
+          restarting();
+        }
+        copy.store(out, comments);
+      }
+    });
+    kept.putAll(now);
+    f.set(null, kept);
+  }
+
+  // "Would you like to restart E-Sys now?" (after a change in Options): E-Sys saves its settings, then runs E-Sys.bat
+  // with cmd on Windows and refuses on a Mac. So for that last step it is told that this is Windows, and esys/bin/cmd
+  // starts it again.
+  function restarting() {
+    try {
+      var on = Java.from(java.lang.Thread.currentThread().getStackTrace()).some(function (e) {
+        return String(e.getMethodName()) === "restartEsys" && String(e.getClassName()).indexOf("com.bmw.esys.") === 0;
+      });
+      if (!on) return;
+      var os = Java.type("com.bmw.esys.commons.util.SystemUtils").class.getDeclaredField("currentOS");
+      os.setAccessible(true);
+      os.set(null, "windows");
+      note("E-Sys restarts itself");
+    } catch (e) { note("E-Sys restart: " + e); }
+  }
+  try { keepOut(); } catch (e) { note("Esys.properties: couldn't keep OpenLauncher's settings out of it: " + e); }
 
   // macOS fixes for E-Sys (right-click menus): esys/macos.js next to agent.js
   try {

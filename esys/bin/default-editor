@@ -1,0 +1,4 @@
+#!/bin/sh
+# E-Sys's external editor when none is set in its Options (ocm/esys.py): the Mac's own text editor.
+# The Log-Viewer splits the path at its spaces, "$*" puts it back together.
+exec /usr/bin/open -t "$*"
