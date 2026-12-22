@@ -20,17 +20,26 @@
     var p = node.getParent ? node.getParent() : null;
     return !!p && prop(node) === "ParamName" && prop(p).indexOf("Interpretation") === 0;
   }
+  // all rows below one, also those the filter (Default Values, Parameter) hides
+  function below(node) { return Java.from(java.util.Collections.list(node.children())); }
+  function kind(node) {               // for the colour of its folder (esys/look.js)
+    var p = prop(node);
+    return p.indexOf("Datagroup") === 0 ? "group" : p.indexOf("Function[") === 0 ? "fn"
+         : p === "Interpretation" || p === "ParamName" ? "read"
+         : /^(CondParam|ActivatingCondition|BoolExpression|DefVal)/.test(p) ? "option" : null;
+  }
   function codeOf(node) {             // from the "Werte=01" below a value, or next to the coded one
-    for (var i = 0; i < node.getChildCount(); i++) {
-      var c = node.getChildAt(i);
+    var ks = below(node);
+    for (var i = 0; i < ks.length; i++) {
+      var c = ks[i];
       if (prop(c) === "Values") return String(c).replace(/^[^=]*=\s*/, "");
     }
     return "";
   }
   function codes(node) {              // full value name -> code, for the list
-    var out = {}, fn = node.getParent().getParent();
-    for (var i = 0; fn && i < fn.getChildCount(); i++) {
-      var c = fn.getChildAt(i);
+    var out = {}, fn = node.getParent().getParent(), ks = fn ? below(fn) : [];
+    for (var i = 0; i < ks.length; i++) {
+      var c = ks[i];
       if (prop(c).indexOf("CondParam") === 0) out[String(c)] = codeOf(c);
     }
     return out;
@@ -103,6 +112,8 @@
       getTreeCellRendererComponent: function (tree, node, sel, open, leaf, row, focus) {
         var c = own.getTreeCellRendererComponent(tree, node, sel, open, leaf, row, focus);
         try {
+          var what = kind(node);
+          if (c instanceof Sw.JComponent) c.putClientProperty("ocm.kind", what);
           var text = String(node), field = leaf && isValue(node) && node.isEditable(), p = parse(text);
           if (!field && !(p && prop(node).indexOf("CondParam") === 0)) return c;
           v = p || { name: text, hint: "" };
@@ -112,6 +123,7 @@
           cell.setForeground(c.getForeground());
           cell.setBackground(tree.getBackground());
           cell.setIcon(c.getIcon());
+          cell.putClientProperty("ocm.kind", what);
           cell.setToolTipText(text);
           cell.setEnabled(tree.isEnabled());
           return cell;
@@ -168,6 +180,7 @@
     }));
     panel.setPreferredSize(new Awt.Dimension(w, hh));
     panel.setOpaque(false);
+    if (k[0] instanceof Sw.JLabel) k[0].putClientProperty("ocm.kind", kind(node));
     if (combo) {
       field.setRenderer(comboCell(field, isValue(node) ? codes(node) : {}));
       field.setMaximumRowCount(14);

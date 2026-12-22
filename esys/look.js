@@ -22,6 +22,11 @@
     row: rgb(0x282828, 0xFFFFFF), stripe: rgb(0x303032, 0xF4F5F5), select: rgb(0x3F3F43, 0xDADADE), accent: rgb(0x409CFF, 0x0A6CFF),
     green: rgb(0x32D158, 0x248A3D), red: rgb(0xFF6961, 0xC9342B), orange: rgb(0xFFB340, 0xB25000), blue: rgb(0x6CB4FF, 0x0A5CD6)
   };
+  // Muted colours for folders and modules, each with one meaning. Red and orange stay for errors and warnings.
+  var T = {
+    steel: rgb(0x8FA9C4, 0x55708C), cobalt: rgb(0x5E9EE6, 0x2467B5), violet: rgb(0xA594E8, 0x6A53BE),
+    teal: rgb(0x4FBFB3, 0x14807A), brass: rgb(0xCDB067, 0x8A6A14), grey: rgb(0x85858B, 0x8A8A90)
+  };
 
   // ------------------------------------------------------------------ 1. icons, on a 24 x 24 grid
   // l: line x,y,...  p: closed line  r: rounded rectangle x,y,w,h,arc  o: circle x,y,r  d: filled circle  a: arc x,y,r,start,extent
@@ -93,13 +98,18 @@
   }
   var stroke = new Awt.BasicStroke(1.7, Awt.BasicStroke.CAP_ROUND, Awt.BasicStroke.JOIN_ROUND);
   var shapes = {};
-  function draw(g0, name, x, y, size, color) {
-    if (!shapes[name]) shapes[name] = G[name].map(function (o) { return { s: shapeOf(o), fill: o[0] === "d" }; });
+  // tint: 0-255, how strongly closed shapes are filled with the same colour
+  function draw(g0, name, x, y, size, color, tint) {
+    if (!shapes[name]) shapes[name] = G[name].map(function (o) { return { s: shapeOf(o), fill: o[0] === "d", body: /[pro]/.test(o[0]) }; });
     var g = g0.create();
     try {
       g.setRenderingHint(Awt.RenderingHints.KEY_ANTIALIASING, Awt.RenderingHints.VALUE_ANTIALIAS_ON);
       g.setRenderingHint(Awt.RenderingHints.KEY_STROKE_CONTROL, Awt.RenderingHints.VALUE_STROKE_PURE);
       g.translate(x, y); g.scale(size / 24, size / 24);
+      if (tint) {
+        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.round(tint * color.getAlpha() / 255)));
+        shapes[name].forEach(function (p) { if (p.body) g.fill(p.s); });
+      }
       g.setColor(color); g.setStroke(stroke);
       shapes[name].forEach(function (p) { if (p.fill) g.fill(p.s); else g.draw(p.s); });
     } finally { g.dispose(); }
@@ -123,6 +133,30 @@
     });
   }
 
+  // The trees' plain folders and files. In the coding tree esys/values.js says what a row is ("ocm.kind" on its label).
+  var KINDS = { group: T.violet, fn: T.cobalt, read: T.teal, option: T.grey };
+  function paper(name, color, second, badge) {
+    return new Sw.Icon({
+      getIconWidth: function () { return 16; },
+      getIconHeight: function () { return 16; },
+      paintIcon: function (c, g, x, y) {
+        var kind = !color && c instanceof Sw.JComponent ? c.getClientProperty("ocm.kind") : null;
+        var col = color || KINDS[kind] || (name === "folder" ? T.steel : C.icon), tint = name === "folder" ? 140 : 60;
+        if (c && !c.isEnabled()) { col = new Color(col.getRed(), col.getGreen(), col.getBlue(), 90); }
+        if (!second) draw(g, name, x + 0.5, y + 0.5, 15, col, tint);
+        else [[0, col], [8, second]].forEach(function (half) {           // two states in one icon: half and half
+          var g2 = g.create(); g2.clipRect(x + half[0], y, 8, 16);
+          draw(g2, name, x + 0.5, y + 0.5, 15, half[1], tint + 30); g2.dispose();
+        });
+        if (badge) {
+          var g3 = g.create();
+          g3.setRenderingHint(Awt.RenderingHints.KEY_ANTIALIASING, Awt.RenderingHints.VALUE_ANTIALIAS_ON);
+          g3.setColor(badge); g3.fill(new Oval(x + 9, y + 9, 6, 6)); g3.dispose();
+        }
+      }
+    });
+  }
+
   // E-Sys's icon files -> [icon, colour]
   var FILES = {
     "back": ["back"], "forward": ["forward"], "left_arrow": ["back"], "right_arrow": ["forward"], "up": ["up"], "down": ["down"],
@@ -141,16 +175,18 @@
     if (!m) return null;
     var has = function (w) { return name.indexOf(w) >= 0; };
     var glyph = has("folder") ? "folder" : name === "correct_leaf" ? "check" : name === "error_leaf" ? "warn" : "doctext";
-    var col = has("error") ? C.red : has("warning") ? C.orange : has("mixed") ? C.accent : has("_sv") ? C.blue : has("correct") ? C.green
+    var col = has("error") ? C.red : has("warning") ? C.orange : has("mixed") ? C.blue : has("_sv") ? C.blue : has("correct") ? C.green
             : has("dummy") || has("noteditable") ? C.dim : null;
-    return { glyph: glyph, color: col, badge: has("hwtausch") ? C.green : null };
+    return { glyph: glyph, color: col, second: has("mixed") && !has("error") && !has("warning") ? C.red : null,
+             badge: has("hwtausch") ? C.green : null };
   }
   function replacement(ic) {
     if (!(ic instanceof Sw.ImageIcon)) return null;
     var d = String(ic.getDescription() || ""), m = /\/(?:esg|esys\/gui)\/(?:icons|images)\/([^\/]+)\.(?:gif|png)$/i.exec(d);
     if (!m) return null;
     var tr = treeIcon(m[1].toLowerCase());
-    if (tr) return icon(tr.glyph, 16, 15, tr.color, tr.badge);
+    if (tr) return tr.glyph === "folder" || tr.glyph === "doctext" ? paper(tr.glyph, tr.color, tr.second, tr.badge)
+                                                                   : icon(tr.glyph, 16, 15, tr.color, tr.badge);
     var f = FILES[m[1].toLowerCase().replace(/\d\d$/, "")] || FILES[m[1].toLowerCase()];
     if (!f || !G[f[0]]) return null;
     var box = Math.max(ic.getIconWidth(), ic.getIconHeight());
@@ -169,6 +205,14 @@
     Logisticdatamanagement: "folder", "SWE-Explorer": "box", ExternalApplication: "app",
     "Compare NCD": "compare", "Cache Labels": "disk", "FA Helper": "car", "DTC": "warn"
   };
+  // What a module is for: coding, programming, the car itself, rights and certificates. The rest (files, logs) is steel.
+  var USE = {};
+  [[T.cobalt, "Coding CodingVerifikation NCDPreparationExpert FDLEditor CAFViewer Compare_NCD Cache_Labels"],
+   [T.violet, "TALCalculating TALProcessing Anflash AnflashEditor Tranportschluessel-Update HDDUpdate TALEditor TALFilterEditor SVTEditor SWESEQEditor TalStatusViewer ODX-Charger SWE-Explorer"],
+   [T.teal, "VehicleConfigurationManagement OBDCVN FAFPEditor FA_Helper DTC"],
+   [T.brass, "FSCComfortViewer FSCExpertViewer FSCViewer CertificateManagementComfort CertificateManagementExpert SFAComfort SFAExpert KDSComfort KDSExpert"]
+  ].forEach(function (u) { u[1].split(" ").forEach(function (m) { USE[m.replace("_", " ")] = u[0]; }); });
+  function moduleOf(r, map) { return map[String(r.button.getName() || r.label)] || map[r.label]; }
   var ROW = 28, HEAD = 34, PAD = 10, FAV = "Favorites";
   function drawStar(g, x, y, filled, hot) {
     if (filled) {
@@ -247,8 +291,8 @@
             }
             var on = marked(r.button), able = r.button.isEnabled();
             if (on || (hover === i && able)) { g.setColor(on ? C.select : C.hover); g.fill(new Round(PAD, r.y, w - 2 * PAD, r.h, 12, 12)); }
-            var col = !able ? new Color(C.dim.getRed(), C.dim.getGreen(), C.dim.getBlue(), 120) : on ? C.accent : C.icon;
-            draw(g, MODULES[String(r.button.getName() || r.label)] || MODULES[r.label] || "app", PAD + 8, r.y + 6, 16, col);
+            var col = able ? moduleOf(r, USE) || T.steel : new Color(C.dim.getRed(), C.dim.getGreen(), C.dim.getBlue(), 120);
+            draw(g, moduleOf(r, MODULES) || "app", PAD + 8, r.y + 6, 16, col, on ? 130 : 80);
             var star = hover === i;                       // the star to add or remove a favorite, under the mouse
             if (star) drawStar(g, w - PAD - 25, r.y + 6, !!favs[key(r)], onStar);
             g.setFont(font); g.setColor(able ? C.text : col);
