@@ -32,7 +32,7 @@ pv.close();
 
 // ---------------------------------------------------------------- FA->FP mappings: newest per main series
 var best = {};
-Java.from(new File(root, "swe\\fafp").listFiles() || []).forEach(function (f) {
+Java.from(new File(root, "swe/fafp").listFiles() || []).forEach(function (f) {
   var m = String(f.getName()).match(/^fafp_[0-9a-f]{8}\.fap\.(\d{3}_\d{3}_\d{3})$/i);
   if (!m) return;
   try {
@@ -59,7 +59,7 @@ fw.close();
 err.println("PROGRESS fafp: " + Object.keys(best).length + " main series, " + nCodes + " codes");
 
 // ---------------------------------------------------------------- KIS knowledge bases (read-only)
-var kisJar = new File(root, "extLibs\\kis.jar");
+var kisJar = new File(root, "extLibs/kis.jar");
 var loader = new java.net.URLClassLoader(Java.to([kisJar.toURI().toURL()], "java.net.URL[]"),
                                          java.lang.ClassLoader.getSystemClassLoader().getParent());
 var driver = loader.loadClass("org.hsqldb.jdbc.JDBCDriver").getDeclaredConstructor().newInstance();

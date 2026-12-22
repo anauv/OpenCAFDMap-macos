@@ -20,6 +20,24 @@ var legacyRoot = arguments.length > 5 && arguments[5] ? new File(arguments[5]).g
 if (fafpOut && series === "ALL") throw new Error("FAFP output requires a specific main series");
 outDir.mkdirs();
 
+// The folders chosen in OpenLauncher (-Docm.esys.<key>, ocm/esys.py native_home_overrides), like esys/bootstrap.js:
+// Esys.properties can still have Windows paths. In memory only.
+(function () {
+  var names = java.lang.System.getProperties().stringPropertyNames().toArray(), PM = null;
+  for (var i = 0; i < names.length; i++) {
+    var name = String(names[i]);
+    if (name.indexOf("ocm.esys.") !== 0) continue;
+    if (!PM) {
+      PM = Java.type("com.bmw.esys.commons.PropertyManager");
+      PM.getProperty("Path.Home");                      // loads Esys.properties first
+      var f = PM.class.getDeclaredField("esysPropertiesApp");
+      f.setAccessible(true);
+      PM = f.get(null);
+    }
+    PM.setProperty(name.substring("ocm.esys.".length), String(java.lang.System.getProperty(name)));
+  }
+})();
+
 var configClass = "com.bmw.esys.domain.psdz.PsdzConfiguration";
 var hasConfiguration = true;
 try {
@@ -41,7 +59,7 @@ if (hasConfiguration) {
   if (legacyRoot) pl.setPsdzRoot(legacyRoot);
   root = LegacyPsdz.getRoot();
 }
-var sweDir = new File(root, "psdzdata\\swe");
+var sweDir = new File(root, "psdzdata/swe");
 var tf = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
 
 // manifest: filename \t status(keep|skip|err) \t note

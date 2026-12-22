@@ -14,7 +14,7 @@ struct ESysPage: View {
             VStack(alignment: .leading, spacing: 10) {
                     header("E-Sys", subtitle: "Pick the E-Sys to start. Import copies one into OpenLauncher's own folder, from a folder, an archive or the Windows installer; you can also drop it here.")
                     esysTable
-                    header("psdzdata", subtitle: "Add a psdzdata folder or archive. Each psdzdata gets a recommended E-Sys, from how new its data is.")
+                    header("psdzdata", subtitle: "Add a psdzdata folder or archive. Each gets a recommended E-Sys and, with Names ready, the names of all its CAFDs at once.")
                         .padding(.top, 14)
                     psdzTable
                     Spacer(minLength: 0)
@@ -25,7 +25,7 @@ struct ESysPage: View {
             launchBar
         }
         .navigationTitle("E-Sys")
-        .navigationSubtitle(store.status)
+        .navigationSubtitle(store.subtitle)
         .toolbar {
             ToolbarItemGroup {
                 Button { chooseImport() } label: { Label("Import E-Sys…", systemImage: "square.and.arrow.down") }
@@ -123,14 +123,19 @@ struct ESysPage: View {
             TableColumn("Data up to") { p in Text(p.until ?? "—") }.width(min: 80, ideal: 110)
             TableColumn("Recommended") { p in Text(p.recommended) }.width(min: 120, ideal: 150)
             TableColumn("Location") { p in Text((p.drive.map { $0 == "This Mac" ? "" : "\($0): " } ?? "") + p.short).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(p.path) }
-            TableColumn("Status") { p in
-                if p.ok { Text("Ready").foregroundStyle(.secondary) }
+            TableColumn("Names ready") { p in
+                if p.ok { NamesReady(psdz: p) }
                 else { Text(p.problem ?? "Incomplete").foregroundStyle(.orange).help(p.problem ?? "") }
-            }.width(min: 70, ideal: 90)
+            }.width(min: 130, ideal: 140)
         }
         .contextMenu(forSelectionType: String.self) { ids in
             if let p = rows.first(where: { $0.path == ids.first }) {
                 Button("Show in Finder") { Store.reveal(p.path) }
+                if let l = store.labels?.psdz[p.path], l.bytes > 0 {
+                    Button("Delete Names (\(Int64(l.bytes).formatted(.byteCount(style: .file))))") {
+                        Task { await store.updateLabels("--delete", p.path) }
+                    }
+                }
                 Divider()
                 Button("Remove from List") { Task { await store.removePsdz(p) } }
                 if p.managed == true { Button("Move to Trash…") { trashingPsdz = p } }
@@ -216,6 +221,56 @@ struct Radio: View {
         Image(systemName: on ? "largecircle.fill.circle" : "circle")
             .foregroundStyle(on ? Color.accentColor : .secondary)
             .imageScale(.medium)
+    }
+}
+
+/// The switch for one psdzdata's names, and what has come of it.
+struct NamesReady: View {
+    @Environment(Store.self) private var store
+    let psdz: Psdz
+
+    var body: some View {
+        let l = store.labels?.psdz[psdz.path]
+        let run = store.labelProgress
+        let mine = l?.on == true && run != nil && run?.id == l?.id
+        let count = l.flatMap { run?.psdz?[$0.id] }
+        HStack(spacing: 8) {
+            Toggle("Names ready", isOn: Binding(get: { l?.on ?? false }, set: { v in Task { await store.setLabels(psdz, on: v) } }))
+                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                .disabled(l == nil)
+            VStack(alignment: .leading, spacing: 3) {
+                if mine {
+                    Text((run?.fraction ?? 0).formatted(.percent.precision(.fractionLength(0)))).foregroundStyle(.secondary)
+                    ProgressView(value: run?.fraction ?? 0).controlSize(.mini).frame(width: 80)
+                } else if let l, l.on {
+                    if !l.problem.isEmpty {
+                        Text("Stopped").foregroundStyle(.orange)
+                    } else if l.ready + l.failed < l.total {
+                        Text(run == nil ? "\(l.ready.formatted()) of \(l.total.formatted())" : "Waiting").foregroundStyle(.secondary)
+                    } else {
+                        Text("\(l.ready.formatted()) CAFDs")
+                        Text(Int64(l.bytes).formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Off").foregroundStyle(.secondary)
+                }
+            }
+            .monospacedDigit()
+        }
+        .help(help(l, mine ? run : nil, count))
+    }
+
+    func help(_ l: Labels?, _ run: LabelProgress?, _ count: LabelProgress.Count?) -> String {
+        guard let l else { return "" }
+        if let run, let count {
+            let left = run.left.map { $0 < 90 ? ", about a minute left" : ", about \(Int(($0 / 60).rounded())) minutes left" } ?? ""
+            return "\(count.done.formatted()) of \(count.total.formatted()) CAFDs ready\(left). It goes on when you close OpenLauncher."
+        }
+        if !l.problem.isEmpty && l.on { return l.problem }
+        var s = "Makes the names of all \(l.total.formatted()) CAFDs in this psdzdata now and keeps them in its folder, instead of making them when you open a CAFD."
+        if l.failed > 0 { s += " \(l.failed.formatted()) can't be read." }
+        if l.cloud > 0 { s += " \(l.cloud.formatted()) are only in iCloud and are skipped." }
+        return s
     }
 }
 

@@ -279,7 +279,7 @@
   function cafds() {
     if (cafdIndex) return cafdIndex;
     var idx = {}, root = Java.type("com.bmw.esys.domain.psdz.PsdzConfiguration").getInstance().getRoot();
-    var names = new File(root, "psdzdata\\swe\\cafd").list() || [];
+    var names = new File(root, "psdzdata/swe/cafd").list() || [];
     for (var i = 0; i < names.length; i++) {
       var m = /^cafd_([0-9a-f]{8})\.caf\.(\d{3})_(\d{3})_(\d{3})/i.exec(String(names[i]));
       if (m) (idx[m[1].toLowerCase()] = idx[m[1].toLowerCase()] || []).push(m[2] + "_" + m[3] + "_" + m[4]);

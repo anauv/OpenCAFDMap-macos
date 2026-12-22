@@ -79,6 +79,8 @@ OpenLauncher has three pages: **E-Sys**, **Cheat codes** and **Settings**.
    its full definition built in the background within seconds. That definition is kept per CAFD version
    (`~/Library/Application Support/OpenLauncher/app/workspace/definitions`), so the next time that CAFD opens
    with names straight away. Definition updates rebuild the kept ones with the new names.
+   Switch on **Names ready** for a psdzdata to have the names of all its CAFDs made ahead of time, so they're there the
+   first time too. See [Names ready](#names-ready).
 
 **Cheat codes** shows every code in your cheat code folder, `~/Library/Application Support/OpenLauncher/Cheat codes`:
 plain FDL cheat sheets (`.xml`), nothing built in. The first time, the community sheets are copied there (new ones
@@ -98,6 +100,21 @@ default `~/Documents/E-Sys Data`, as `config/Esys.properties` still has Windows 
 **A name ending in ` (?)` isn't proven for the CAFD version you have open: check it before coding.**
 
 Your own names go in `my_names.tsv` in the workspace; press **Apply names** and reopen the CAFD.
+
+### Names ready
+
+Each psdzdata in the list has its own **Names ready** switch: OpenLauncher then makes the names of all CAFDs in that
+psdzdata, in the background and with low priority. For 7,179 CAFDs that took about 6 minutes on a Mac with 15 cores, and
+133 MB. The list shows how far it is; you can use E-Sys meanwhile, and close OpenLauncher.
+
+- They're kept in that psdzdata's own folder (`OpenLauncher.nosync`), as the option codes in the names come from the
+  psdzdata itself. They move along with it, and iCloud Drive doesn't upload them.
+- While it's on, only what's new is made: added CAFDs, and CAFDs whose names or cheat codes changed. An OpenLauncher
+  update that changes how names are made does them all again.
+- Off: nothing new is made; what's ready stays. Right-click the psdzdata > **Delete Names** frees the space.
+- **Cache Labels** in E-Sys switches it on for the psdzdata E-Sys runs with, and shows how far it is.
+- CAFDs that are only in iCloud are skipped, not downloaded.
+- The names aren't part of OpenLauncher's download: they're made from BMW's data, so they stay with you.
 
 ## How E-Sys is started
 

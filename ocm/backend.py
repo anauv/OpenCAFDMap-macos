@@ -13,6 +13,8 @@ Every line on stdout is a JSON object: {"msg": "..."} while it works, then {"res
     backend.py remove-esys PATH [--trash] | remove-psdz PATH
     backend.py set KEY JSON                  a setting (launch_labels, launch_mac_dialogs, ..., esys_language)
     backend.py data-dir PATH                 E-Sys's data folder
+    backend.py labels [--start | --on PATH | --off PATH | --delete PATH]
+                                             labels made ahead of time, per psdzdata
     backend.py cheats                        every cheat code
     backend.py cheat-save JSON [REPLACES_ID] add a cheat code (My codes.xml), or change one in its sheet
     backend.py cheat-delete ID | cheat-restore | cheat-import XML
@@ -124,6 +126,34 @@ def launch(cfg):
     return {"pid": pr.pid, "text": f"{e['name']} is running with {p['name']}."}
 
 
+def labels(cfg, option="", path=None):
+    """Labels for every CAFD ahead of time (label_cache.py), per psdzdata. --on/--off/--delete PATH, or --start: what is
+    new or changed for every psdzdata that is on."""
+    import label_cache as L
+    P = L.for_psdz(path, cfg)
+    try:
+        if option in ("--on", "--start") and not os.path.isdir(cfg.get("esys_dir") or ""):   # nothing picked yet
+            e, _ = selection(cfg, installs.esys_list(cfg), installs.psdz_list(cfg))
+            if e and e["ok"]:
+                cfg["esys_dir"] = e["path"]
+                config.save(cfg)
+            elif option == "--on":
+                raise SystemExit("Import an E-Sys first: it's needed to read the CAFDs.")
+        if option == "--on":
+            L.turn_on(P, retry=True)
+        elif option == "--off":
+            L.turn_off(P)
+        elif option == "--delete":
+            L.delete(P)
+    except L.Failed as e:
+        raise SystemExit(str(e))
+    out = {p["path"]: L.status(L.for_psdz(p["path"], cfg)) for p in installs.psdz_list(cfg) if p["ok"]}
+    if option == "--start" and esys.option(cfg, "launch_labels") and os.path.isdir(cfg.get("esys_dir") or "") and any(
+            s["on"] and s["ready"] + s["failed"] < s["total"] for s in out.values()):
+        L.start(P)
+    return {"psdz": out, "running": L.running(P), "progress": L.progress_file(P)}
+
+
 def main(argv):
     if not argv:
         raise SystemExit(__doc__)
@@ -185,6 +215,8 @@ def main(argv):
         cfg["esys_data_dir"] = args[0]
         config.save(cfg)
         return state(cfg)
+    if cmd == "labels":
+        return labels(cfg, *args[:2])
     if cmd == "cheats":
         res = cheat_list(cfg)
         config.save(cfg)                       # the folder and the community sheets copied into it

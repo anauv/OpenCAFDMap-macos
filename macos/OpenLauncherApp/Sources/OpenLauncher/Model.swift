@@ -57,6 +57,31 @@ struct Settings: Codable, Hashable {
     var dataDir: String
 }
 
+/// Names made ahead of time for every CAFD in one psdzdata (ocm/label_cache.py).
+struct Labels: Codable, Hashable {
+    let id: String
+    var on: Bool
+    let total: Int, ready: Int, failed: Int, cloud: Int, bytes: Int
+    let problem: String
+}
+
+struct LabelState: Codable {
+    var psdz: [String: Labels]          // by the psdzdata's path in the list
+    let running: Bool
+    let progress: String
+}
+
+/// progress.json, which label_cache.py keeps up to date while it works: the psdzdata it's at, and the numbers of each.
+struct LabelProgress: Codable, Hashable {
+    struct Count: Codable, Hashable { let done: Int, total: Int, failed: Int }
+    let state: String
+    let id: String?, fraction: Double?, left: Double?, time: Double
+    let psdz: [String: Count]?
+    var working: Bool {
+        (state == "running" || state == "starting") && Date().timeIntervalSince1970 - time < (state == "running" ? 30 : 180)
+    }
+}
+
 struct Versions: Codable, Hashable { let defs: String, app: String }
 
 struct LauncherState: Codable {
@@ -130,7 +155,48 @@ final class Store {
     var defsUpdate: UpdateCheck?
     var appUpdate: UpdateCheck?
 
+    var labels: LabelState?
+    var labelProgress: LabelProgress?
+    private var watching = false
+
+    /// The line under the window title: what OpenLauncher is doing, and how far the names are.
+    var subtitle: String {
+        guard let p = labelProgress else { return status }
+        return status + "  ·  Names " + (p.fraction ?? 0).formatted(.percent.precision(.fractionLength(0)))
+    }
+
     func say(_ s: String) { status = s }
+
+    /// Counts the names that are ready per psdzdata. "--start" makes what's missing for each one that is on, in the
+    /// background: it goes on without this window.
+    func updateLabels(_ args: String...) async {
+        do {
+            labels = try Backend.decode(LabelState.self, try await Backend.run(["labels"] + args))
+        } catch {
+            if args.count > 1 { self.error = error.localizedDescription }        // asked for by hand
+            if args.count > 1 { labels = try? Backend.decode(LabelState.self, try await Backend.run(["labels"])) }
+        }
+        guard let l = labels, l.running, !watching else { return }
+        watching = true
+        var at: String?
+        repeat {
+            labelProgress = (try? Data(contentsOf: URL(fileURLWithPath: l.progress)))
+                .flatMap { try? JSONDecoder().decode(LabelProgress.self, from: $0) }
+            if let id = labelProgress?.id, id != at {        // on to the next psdzdata: count the last one again
+                if at != nil { labels = try? Backend.decode(LabelState.self, try await Backend.run(["labels"])) }
+                at = id
+            }
+            try? await Task.sleep(for: .seconds(1))
+        } while labelProgress?.working == true
+        labelProgress = nil
+        watching = false
+        await updateLabels()        // the final count, or further with what was changed in the meantime
+    }
+
+    func setLabels(_ p: Psdz, on: Bool) async {
+        labels?.psdz[p.path]?.on = on                                            // the switch moves at once
+        await updateLabels(on ? "--on" : "--off", p.path)
+    }
 
     /// Runs a command that returns the launcher state; shows errors in an alert.
     func act(_ args: [String]) async {
@@ -147,10 +213,15 @@ final class Store {
         if state != nil { status = "Ready." }
         _ = try? await Backend.run(["refresh-defs"], progress: say)   // names after a definition update
         status = "Ready."
+        Task { await updateLabels("--start") }
     }
 
     func select(esys: String) async { if esys != state?.selEsys { await act(["select-esys", esys]) } }
-    func select(psdz: String) async { if psdz != state?.selPsdz { await act(["select-psdz", psdz]) } }
+    func select(psdz: String) async {
+        guard psdz != state?.selPsdz else { return }
+        await act(["select-psdz", psdz])
+        Task { await updateLabels("--start") }
+    }
     func setOption(_ key: String, _ value: Bool) async {
         let paths: [String: WritableKeyPath<Settings, Bool>] = [
             "launch_labels": \.launch_labels, "launch_mac_dialogs": \.launch_mac_dialogs,
@@ -186,6 +257,7 @@ final class Store {
             })
             state = r.state
             importDone = "Added " + r.added.joined(separator: ", ") + "."
+            Task { await updateLabels("--start") }
         } catch {
             importLines.append(error.localizedDescription)
             importDone = ""
@@ -216,6 +288,7 @@ final class Store {
     func cheatCommand(_ args: [String]) async throws -> String? {
         let list = try Backend.decode(CheatList.self, try await Backend.run(args, progress: say))
         cheats = list
+        Task { await updateLabels("--start") }      // a cheat code's name shows in the labels too
         return list.picked
     }
 
@@ -242,6 +315,7 @@ final class Store {
             await act(["state"])
             await checkUpdates()
             status = "Labels and cheat codes are up to date."
+            Task { await updateLabels("--start") }
         } catch {
             self.error = error.localizedDescription
         }

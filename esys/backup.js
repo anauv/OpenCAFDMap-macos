@@ -227,7 +227,7 @@
     }
     if (!id.vin || id.vin.length < 7) { log("FA/SVT backup: " + kind + " read, but no VIN is known - not saved"); return; }
     var xml = String(logic.marshal());
-    var dir = new File(DATA_DIR, kind === "FA" ? "FA\\FABak" : "SVT\\SVTBak");
+    var dir = new File(DATA_DIR, kind === "FA" ? "FA/FABak" : "SVT/SVTBak");
     dir.mkdirs();
     var name = (id.series || "UNKNOWN") + "_" + id.vin.substring(id.vin.length - 7);
     var target = new File(dir, name + ".xml");

@@ -19,6 +19,7 @@ CAFD_<id>_<ver>.xml to the workspace's definitions folder. The agent then relabe
                                                      car whose main series has no FP_<series>.xml yet
 """
 import argparse
+import hashlib
 import os
 import shutil
 import sqlite3
@@ -37,18 +38,46 @@ def runtime_dir(P):
     return os.path.join(P.workspace, "runtime_cafd", P.cfg["series"])
 
 
+def fafp_source(P):
+    """What this psdzdata's FA->FP mapping is made from: another psdzdata, or a newer one in its place, has its own."""
+    d = os.path.join(P.psdzdata or "", "swe", "fafp")
+    try:
+        found = sorted((e.name, e.stat().st_size) for e in os.scandir(d))
+    except OSError:
+        return ""
+    return hashlib.sha256(repr(found).encode()).hexdigest()
+
+
+def fafp_ready(P):
+    """The mapping is there, and from this psdzdata (or that psdzdata isn't connected)."""
+    try:
+        with open(P.fafp + ".src", encoding="utf-8") as f:
+            src = f.read()
+    except OSError:
+        src = ""
+    return os.path.exists(P.fafp) and fafp_source(P) in (src, "")
+
+
 def ensure_fafp(P, out=print):
-    """The FA->FP mapping turns FP criteria into option codes (SA5AC, ...). A full build decrypts it with the
-    CAFDs; without one, decrypt only the mapping (a few seconds)."""
-    if os.path.exists(P.fafp) or not P.cfg.get("esys_dir"):
-        return
+    """The FA->FP mapping turns FP criteria into option codes (SA5AC, ...). Decrypts only that (a few seconds), if it
+    isn't there yet for this psdzdata. Returns True if it's new."""
+    if fafp_ready(P) or not P.cfg.get("esys_dir"):
+        return False
     import esys
     os.makedirs(P.logs, exist_ok=True)
     tmp = os.path.join(P.workspace, "cafd_cache", "_fafp_only")
     out("Reading the FA->FP mapping from your psdzdata (once)...")
-    esys.run_script(os.path.join(config.ESYS_SCRIPTS, "decrypt.js"), [tmp, P.cfg["series"], P.fafp, 0, "-"],
+    new = f"{P.fafp}.{os.getpid()}.new"
+    os.makedirs(os.path.dirname(P.fafp), exist_ok=True)
+    esys.run_script(os.path.join(config.ESYS_SCRIPTS, "decrypt.js"), [tmp, P.cfg["series"], new, 0, "-"],
                     cfg=P.cfg, log=os.path.join(P.logs, "decrypt.log"), on_line=out)
     shutil.rmtree(tmp, ignore_errors=True)  # only held decrypt.js's (empty) manifest
+    if not os.path.exists(new):
+        return False                        # this psdzdata has none, or it can't be read: keep what there was
+    os.replace(new, P.fafp)
+    with open(P.fafp + ".src", "w", encoding="utf-8") as f:
+        f.write(fafp_source(P))
+    return True
 
 
 def new_db():
@@ -57,8 +86,10 @@ def new_db():
     return con
 
 
-def build(P, a, files, write_fp=False):
-    """Label files (cache_files rows) exactly like a full build and export their definitions."""
+def build(P, a, files, write_fp=False, out_dir=None):
+    """Label files (cache_files rows) exactly like a full build and export their definitions (to out_dir, else the
+    workspace's definitions folder)."""
+    out_dir = out_dir or P.generated
     crits = B.load_crits(a)
     con = new_db()
     con.executemany("INSERT INTO meta VALUES(?,?)", [("series", a.series)])
@@ -76,16 +107,24 @@ def build(P, a, files, write_fp=False):
     ctx = B.load_fp(a.context) if a.context and a.context != "none" else None
     B.refresh_ecus(con, a)
     B.relabel(con, crits, a.series, ctx, a.cache)
-    os.makedirs(P.generated, exist_ok=True)
+    os.makedirs(out_dir, exist_ok=True)
     n = 0
     for cpk, cid, ver, ecu in con.execute("SELECT pk, cafd_id, version, ecu FROM cafd ORDER BY pk").fetchall():
-        n += export_defs.export_one(con, cpk, cid, ver, ecu, P.generated, None)
+        n += export_defs.export_one(con, cpk, cid, ver, ecu, out_dir, None)
         print(f"wrote CAFD_{cid}_{ver}.xml")
     if write_fp:
-        export_defs.write_fp_definition(con, a.series, P.generated)
+        export_defs.write_fp_definition(con, a.series, out_dir)
         print(f"wrote FP_{a.series}.xml")
     con.close()
     return n
+
+
+def prepare(P, a):
+    """The FA->FP mapping and FP_<series>.xml, if they aren't there yet."""
+    new = ensure_fafp(P)
+    # labels made without the mapping, or with another psdzdata's, don't have the right option codes: once more
+    if new or not os.path.exists(os.path.join(P.generated, f"FP_{a.series}.xml")):
+        build(P, a, B.cache_files(runtime_dir(P)) if new else [], write_fp=True)
 
 
 def main():
@@ -108,9 +147,7 @@ def main():
     a = B.parse_args(["--cache", rdir, "--cheat-names", "", "--series", cfg["series"], "--fafp", P.fafp])
     t0 = time.time()
     if o.prepare:
-        ensure_fafp(P)
-        if not os.path.exists(os.path.join(P.generated, f"FP_{a.series}.xml")):
-            build(P, a, [], write_fp=True)
+        prepare(P, a)
         return
     files = B.cache_files(rdir)
     if not o.all:

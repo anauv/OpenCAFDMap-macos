@@ -25,7 +25,7 @@ struct SettingsPage: View {
             Section("When E-Sys starts") {
                 Toggle(isOn: toggle("launch_labels", \.launch_labels)) {
                     Text("Readable names in CAFDs")
-                    Text("Each CAFD version is labelled once, the first time you open it, and kept for next time.")
+                    Text("Names and values in E-Sys instead of numbers.")
                 }
                 Toggle(isOn: Binding(get: { store.state?.settings.launch_mac_theme ?? true },
                                      set: { v in Task { await store.setOption("launch_mac_theme", v) } })) {
@@ -70,7 +70,7 @@ struct SettingsPage: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")
-        .navigationSubtitle(store.status)
+        .navigationSubtitle(store.subtitle)
         .task { if store.defsUpdate == nil { await store.checkUpdates() } }
     }
 

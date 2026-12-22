@@ -21,11 +21,13 @@ import re
 import shlex
 import subprocess
 import sys
+import urllib.parse
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import config  # noqa: E402
+import label_cache  # noqa: E402
 
 # Built-in launch recipe = E-Sys 25.10's E-Sys.bat. Only used when the user's own E-Sys.bat can't be read.
 MAIN_CLASS = "com.bmw.esys.gui.control.Framework"
@@ -339,10 +341,11 @@ def pythonw():
 
 def prepare(cfg=None, out=print):
     """Before E-Sys starts: the FA->FP mapping (option-code labels) and FP_<series>.xml, if there's no build yet.
-    Quick, and only does anything the first time."""
+    Quick, and only does anything the first time and after choosing another psdzdata."""
+    import runtime_defs
     cfg = cfg or config.load()
     p = config.Paths(cfg)
-    if os.path.exists(p.fafp) and os.path.exists(os.path.join(p.generated, f"FP_{cfg['series']}.xml")):
+    if runtime_defs.fafp_ready(p) and os.path.exists(os.path.join(p.generated, f"FP_{cfg['series']}.xml")):
         return 0
     py = sys.executable
     if py.lower().endswith("pythonw.exe"):
@@ -584,6 +587,9 @@ def launch_command(cfg, spec=None):
     props = [
         "-Docm.launcher=1",                                   # the only switch that enables our code
         f"-Docm.defs={p.generated}",
+        f"-Docm.labels={label_cache.folder(p)}",              # labels made ahead of time (ocm/label_cache.py),
+        f"-Docm.labels.progress={label_cache.progress_file(p)}",   # how far that is
+        f"-Docm.labels.psdzdata={label_cache.ident(p)}",
         f"-Docm.contrib={config.CONTRIB}",                    # contributed definition XMLs (fallback)
         f"-Docm.agent={os.path.join(config.ESYS_SCRIPTS, 'agent.js')}",
         f"-Docm.log={os.path.join(p.logs, 'agent.log')}",
@@ -672,7 +678,8 @@ def run_script(script, args, cfg=None, log=None, on_line=None):
     spec = launch_spec(d)
     java = java_exe(d)
     dopts = [o for o in spec["vm_options"] if o.startswith("-D")]   # e.g. java.endorsed.dirs on E-Sys 3.x
-    cmd = [java, "-Xmx2048m", "-Djava.awt.headless=true"] + dopts + nashorn_options(d) + [
+    quiet = "file:" + urllib.parse.quote(os.path.join(config.ESYS_SCRIPTS, "headless-log4j.properties"))   # no psdz.log
+    cmd = [java, "-Xmx2048m", "-Djava.awt.headless=true", f"-Dlog4j.configuration={quiet}"] + dopts + nashorn_options(d) + [
         f"-Docm.esys.{k}={v}" for k, v in native_home_overrides(cfg).items()] + ["-cp", CP_SEP.join(spec["classpath"]),
                                                                "jdk.nashorn.tools.Shell", script, "--"] + [str(a) for a in args]
     lf = open(log, "a", encoding="utf-8") if log else None

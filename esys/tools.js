@@ -18,7 +18,6 @@
   var BAR_NAME = "OpenLauncher";
   var log = api.log;
 
-  var DEF_DIR = api.defDir;
   var CAF_DIR = System.getProperty("ocm.cafdir") ? String(System.getProperty("ocm.cafdir")) : null;
 
   // ------------------------------------------------------------------ E-Sys plumbing
@@ -181,14 +180,14 @@
   // Definition for a CAFD version: the workspace's file, else build it (decrypt with E-Sys's PsdZ + runtime_defs.py).
   function definition(cid, ver, status) {
     var tag = "CAFD_" + cid + "_" + ver;
-    var f = new File(DEF_DIR, tag + ".xml");
-    if (!f.exists() && api.runtimeDir && api.python && api.tools) {
+    var f = api.ownDef(tag);
+    if (!f && api.runtimeDir && api.python && api.tools) {
       status("Building the definition for " + tag + " ...");
       try {
         var gz = new File(api.runtimeDir, "cafd_" + cid + "_" + ver + ".xml.gz");
         if (!gz.exists()) {
           var cfg = Java.type("com.bmw.esys.domain.psdz.PsdzConfiguration").getInstance();
-          var src = new File(cfg.getRoot(), "psdzdata\\swe\\cafd\\cafd_" + cid.toLowerCase() + ".caf." + ver);
+          var src = new File(cfg.getRoot(), "psdzdata/swe/cafd/cafd_" + cid.toLowerCase() + ".caf." + ver);
           if (!src.exists()) throw "not in your psdzdata: " + src;
           var doc = Java.type("com.bmw.esys.domain.psdz.PsdzLogic").getInstance().decryptVerifyCAF(src);
           gz.getParentFile().mkdirs();
@@ -209,7 +208,7 @@
         log("Compare NCD: no definition for " + tag + ": " + e);
       }
     }
-    if (!f.exists()) f = api.findDef(cid, ver);   // contributed definition (exact or versionless)
+    if (!f) f = api.findDef(cid, ver);            // just built, or a contributed definition (exact or versionless)
     return f ? api.loadXmlDef(f) : null;
   }
 
@@ -632,6 +631,75 @@
     return p;
   }
 
+  // Cache Labels: starts ocm/label_cache.py and shows how far it is. It goes on in the background when this is closed.
+  var labelWindow = null;
+  function showLabelCache() {
+    if (labelWindow) { labelWindow.toFront(); return; }
+    var owner = Sw.SwingUtilities.getWindowAncestor(outlook);   // the button itself may be outside the window (look.js)
+    var d = labelWindow = new Sw.JDialog(owner, "Cache Labels", false);
+    var text = new Sw.JLabel("Looking for CAFDs without labels..."), bar = new Sw.JProgressBar(0, 1000), sub = new Sw.JLabel(" ");
+    var stop = new Sw.JButton("Stop"), close = new Sw.JButton("Hide"), begun = null;
+    bar.setIndeterminate(true);
+    [text, bar, sub].forEach(function (c) { c.setAlignmentX(0); });
+    var body = new Sw.JPanel();
+    body.setLayout(new Sw.BoxLayout(body, Sw.BoxLayout.Y_AXIS));
+    body.setBorder(Sw.BorderFactory.createEmptyBorder(18, 20, 6, 20));
+    body.add(text); body.add(Sw.Box.createVerticalStrut(10)); body.add(bar); body.add(Sw.Box.createVerticalStrut(8)); body.add(sub);
+    var foot = new Sw.JPanel(new Awt.FlowLayout(Awt.FlowLayout.RIGHT, 8, 10));
+    foot.setBorder(Sw.BorderFactory.createEmptyBorder(0, 12, 4, 12));
+    foot.add(stop); foot.add(close);
+    d.add(body, Awt.BorderLayout.CENTER);
+    d.add(foot, Awt.BorderLayout.SOUTH);
+    function num(n) { return String(Math.round(n || 0)).replace(/(\d)(?=(\d{3})+$)/g, "$1,"); }
+    function finish(title, more) {
+      timer.stop();
+      bar.setVisible(false);
+      stop.setVisible(false);
+      close.setText("OK");
+      text.setText(title);
+      sub.setText(more || " ");
+    }
+    function complete(n) {
+      finish(n.failed ? num(n.done) + " CAFDs have their labels" : "Every CAFD in this psdzdata has its labels",
+             n.failed ? num(n.failed) + " couldn't be read" : num(n.total) + " CAFDs");
+    }
+    var since = java.lang.System.currentTimeMillis();
+    var timer = new Sw.Timer(700, function () {
+      var p = api.labelCache.progress(), now = java.lang.System.currentTimeMillis();
+      if (!begun || !p) return;
+      var n = p.psdz && p.psdz[api.labelCache.psdzdata], here = p.id === api.labelCache.psdzdata, busy = now / 1000 - p.time < 30;
+      var counted = n && n.at * 1000 >= since;      // looked at since the click; before that n is from earlier
+      if (counted && n.problem) finish("The labels aren't complete", n.problem);
+      else if (p.state === "done" || (counted && n.done + n.failed >= n.total)) {
+        complete(n || { done: begun.ready, failed: begun.failed, total: begun.total });
+      } else if (p.state === "running" && busy && n && here) {
+        bar.setIndeterminate(false);
+        bar.setValue(Math.round(p.fraction * 1000));
+        text.setText("Making the labels of every CAFD in this psdzdata");
+        sub.setText(num(n.done) + " of " + num(n.total) + " ready" +
+                    (p.left ? ", " + (p.left < 90 ? "about a minute left" : "about " + Math.round(p.left / 60) + " minutes left") : ""));
+      } else if (p.state === "running" && busy) {
+        sub.setText("Another psdzdata is first");
+      } else if (p.state === "stopped") finish("Stopped", "Cache Labels goes on from there.");
+      else if (p.state !== "starting" || now - since > 180000) finish("The labels aren't complete", "It stopped unexpectedly: see label_cache.log.");
+    });
+    stop.addActionListener(function () { api.labelCache.stop(); finish("Stopped", "What's ready stays. Cache Labels goes on from there."); });
+    close.addActionListener(function () { d.dispose(); });
+    d.addWindowListener(new (Java.extend(Awt.event.WindowAdapter))({ windowClosed: function () { timer.stop(); labelWindow = null; } }));
+    d.setDefaultCloseOperation(Sw.WindowConstants.DISPOSE_ON_CLOSE);
+    d.getRootPane().setDefaultButton(close);
+    d.setSize(440, 180);
+    d.setResizable(false);
+    d.setLocationRelativeTo(owner);
+    d.setVisible(true);
+    timer.start();
+    api.labelCache.start(function (problem, st) {
+      if (problem) finish("The labels aren't complete", problem);
+      else if (st.ready >= st.total) complete({ done: st.ready, failed: 0, total: st.total });
+      else begun = st;
+    });
+  }
+
   function sectionPanel(bg) {
     var p = new Sw.JPanel();
     p.setLayout(new Sw.BoxLayout(p, Sw.BoxLayout.Y_AXIS));
@@ -641,19 +709,10 @@
     p.add(toolButton("compare", "Compare NCD", compareIcon(32), "Compare two NCD files side by side",
                      function () { openTool("compare", buildCompareView); }));
     // cheat codes: no button, the pane is part of E-Sys's FDL-Editor (esys/cheatsheet.js)
-    if (api.cacheLabels) {
+    if (api.labelCache) {
       p.add(Sw.Box.createVerticalStrut(10));
-      p.add(toolButton(null, "Cache Labels", cacheIcon(32), "Build and save the labels now for every CAFD opened so far and " +
-                       "the vehicle profile, so they don't have to be built when you open them", function (ev) {
-        var src = ev.getSource();
-        src.setEnabled(false);
-        log("Cache Labels: started");
-        api.cacheLabels(function (ok, text) {
-          src.setEnabled(true);
-          Sw.JOptionPane.showMessageDialog(Sw.SwingUtilities.getWindowAncestor(src), text, "Cache Labels",
-                                           ok ? Sw.JOptionPane.INFORMATION_MESSAGE : Sw.JOptionPane.WARNING_MESSAGE);
-        });
-      }));
+      p.add(toolButton(null, "Cache Labels", cacheIcon(32), "Make the labels of every CAFD in this psdzdata now, so they're " +
+                       "there when you open one", function () { showLabelCache(); }));
     }
     if (faHelper) {
       p.add(Sw.Box.createVerticalStrut(10));

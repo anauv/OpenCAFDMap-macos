@@ -85,10 +85,18 @@
       }
     }
   }
+  // This CAFD version's own labels: made on demand (DEF_DIR), or ahead of time, compressed, in the psdzdata E-Sys was
+  // started with (ocm/label_cache.py). The newest if there are both.
+  var LABEL_DIR = System.getProperty("ocm.labels") ? String(System.getProperty("ocm.labels")) : null;
+  function ownDefFile(tag) {
+    var f = new File(DEF_DIR, tag + ".xml"), g = LABEL_DIR ? new File(LABEL_DIR, tag + ".xml.gz") : null;
+    if (g && g.exists() && (!f.exists() || g.lastModified() > f.lastModified())) return g;
+    return f.exists() ? f : null;
+  }
   function findXmlDefFile(cafId, mainVer, subVer, patchVer) {
-    var verName = "CAFD_" + cafId + "_" + mainVer + "_" + subVer + "_" + patchVer + ".xml";
-    var f = new File(DEF_DIR, verName);
-    if (f.exists()) return f;
+    var tag = "CAFD_" + cafId + "_" + mainVer + "_" + subVer + "_" + patchVer, verName = tag + ".xml";
+    var f = ownDefFile(tag);
+    if (f) return f;
     if (contribIndex === null) indexContrib();
     return contribIndex[verName.toUpperCase()] || contribIndex[("CAFD_" + cafId + ".xml").toUpperCase()] || null;
   }
@@ -412,7 +420,8 @@
     if (!f || !f.exists()) return null;
     var dbf = DocumentBuilderFactory.newInstance();
     var db = dbf.newDocumentBuilder();
-    var doc = db.parse(f);
+    var is = new java.io.BufferedInputStream(new java.io.FileInputStream(f)), doc;
+    try { doc = db.parse(/\.gz$/.test(String(f.getName())) ? new java.util.zip.GZIPInputStream(is) : is); } finally { is.close(); }
     var root = doc.getDocumentElement();
 
     var def = {
@@ -489,7 +498,7 @@
     processedCafs.put(caf, stateKey);
 
     var tag = "CAFD_" + cafId + "_" + mainVer + "_" + subVer + "_" + patchVer;
-    if (RUNTIME_DIR && !new File(DEF_DIR, tag + ".xml").exists()) {
+    if (RUNTIME_DIR && !ownDefFile(tag)) {
       requestDefinition(caf, tag, new File(RUNTIME_DIR, "cafd_" + cafId + "_" + mainVer + "_" + subVer + "_" + patchVer + ".xml.gz"));
     }
     seenCafs.put(caf, true);
@@ -993,45 +1002,57 @@
   var off = ["labels", "tools", "backup"].filter(function (n) { return !feature(n); });
   if (off.length) log("Launch options: off for this session: " + off.join(", "));
 
-  // "Cache Labels" (OpenLauncher section): builds and saves the labels now instead of when a CAFD or vehicle profile is
-  // next opened: every CAFD version opened so far (runtime_cafd -> definitions, ocm/runtime_defs.py --all) and the
-  // vehicle profiles that failed or are missing. Labels are always kept once built; this only does it ahead of time.
-  // done(ok, text) is called on E-Sys's event thread.
-  function cacheLabels(done) {
-    if (!runtimeExec || !PYTHON || !TOOLS) { done(false, "Labels can't be built in this session (no Python or tools)."); return; }
-    runtimeExec.submit(new java.lang.Runnable({ run: function () {
-      var t0 = System.currentTimeMillis(), lines = [], ok = true;
-      function run(args) {
-        var pb = new java.lang.ProcessBuilder(Java.to([PYTHON, "-u", new File(TOOLS, "runtime_defs.py").getPath()].concat(args), "java.lang.String[]"));
-        pb.redirectErrorStream(true);
-        pb.environment().put("PYTHONIOENCODING", "utf-8");
-        var pr = pb.start(), br = new java.io.BufferedReader(new java.io.InputStreamReader(pr.getInputStream(), "UTF-8")), l, last = "";
-        var lf = new java.io.FileWriter(new File(LOG_FILE.getParentFile(), "runtime_defs.log"), true);
-        try { while ((l = br.readLine()) !== null) { last = String(l); lf.write(last + "\n"); } } finally { lf.close(); }
-        return { rc: pr.waitFor(), last: last };
-      }
-      try {
-        var r = run(["--all"]);
-        if (r.rc === 0) lines.push(r.last);
-        else if (/nothing to do/.test(r.last)) lines.push("No CAFD opened yet: open an NCD or CAF once, then its labels are kept.");
-        else { ok = false; lines.push("CAFD labels: " + r.last); }
-        var it = runtimeState.keySet().iterator(), fps = [];
-        while (it.hasNext()) { var k = String(it.next()); if (k.indexOf("FP_") === 0 && runtimeState.get(k) !== "done") fps.push(k.substring(3)); }
-        fps.forEach(function (ms) {
-          var f = run(["--prepare", "--series", ms, "--esys-dir", esysHome()]);
-          runtimeState.put("FP_" + ms, f.rc === 0 && fpXmlFile(ms) ? "done" : "failed");
-          if (f.rc === 0 && fpXmlFile(ms)) lines.push("Vehicle profile labels for " + ms + " saved.");
-          else { ok = false; lines.push("Vehicle profile " + ms + ": " + f.last); }
-        });
-        // labels built now are picked up the next time E-Sys shows the CAFD; failed on-demand builds may be tried again
-        var it2 = runtimeState.entrySet().iterator();
-        while (it2.hasNext()) { var en = it2.next(); if (String(en.getValue()) === "failed") it2.remove(); }
-      } catch (e) { ok = false; lines.push(String(e)); }
-      var text = lines.join("\n") + "\n(" + ((System.currentTimeMillis() - t0) / 1000).toFixed(1) + "s)";
-      log("Cache Labels: " + text.replace(/\n/g, "; "));
-      javax.swing.SwingUtilities.invokeLater(function () { done(ok, text); });
-    }}));
-  }
+  // "Cache Labels" (OpenLauncher section): the labels of every CAFD in this psdzdata, made now instead of when one is
+  // opened (ocm/label_cache.py, on its own in the background), and once more those of CAFDs that were opened but aren't
+  // in your psdzdata (runtime_cafd) and vehicle profiles that failed or are missing.
+  var LABEL_PSDZ = String(System.getProperty("ocm.labels.psdzdata", ""));
+  var labelCache = {
+    // done(problem, status) on E-Sys's event thread, once label_cache.py is on its way
+    start: function (done) {
+      if (!runtimeExec || !PYTHON || !TOOLS) { done("Labels can't be made in this session (no Python or tools)."); return; }
+      runtimeExec.submit(new java.lang.Runnable({ run: function () {
+        var problem = "", now = null;
+        function run(script, args) {
+          var pb = new java.lang.ProcessBuilder(Java.to([PYTHON, "-u", new File(TOOLS, script).getPath()].concat(args), "java.lang.String[]"));
+          pb.redirectErrorStream(true);
+          pb.environment().put("PYTHONIOENCODING", "utf-8");
+          var pr = pb.start(), br = new java.io.BufferedReader(new java.io.InputStreamReader(pr.getInputStream(), "UTF-8")), l, last = "";
+          var lf = new java.io.FileWriter(new File(LOG_FILE.getParentFile(), "runtime_defs.log"), true);
+          try { while ((l = br.readLine()) !== null) { last = String(l); lf.write(last + "\n"); } } finally { lf.close(); }
+          return { rc: pr.waitFor(), last: last };
+        }
+        try {
+          var s = run("label_cache.py", ["--on", LABEL_PSDZ, "--retry"]);
+          if (s.rc !== 0) problem = "The labels couldn't be started: " + s.last;
+          else now = JSON.parse(s.last);
+          var r = run("runtime_defs.py", ["--all"]);
+          if (r.rc !== 0 && !/nothing to do/.test(r.last)) log("Cache Labels: opened CAFDs: " + r.last);
+          var it = runtimeState.keySet().iterator(), fps = [];
+          while (it.hasNext()) { var k = String(it.next()); if (k.indexOf("FP_") === 0 && runtimeState.get(k) !== "done") fps.push(k.substring(3)); }
+          fps.forEach(function (ms) {
+            var f = run("runtime_defs.py", ["--prepare", "--series", ms, "--esys-dir", esysHome()]);
+            runtimeState.put("FP_" + ms, f.rc === 0 && fpXmlFile(ms) ? "done" : "failed");
+            if (f.rc !== 0) log("Cache Labels: vehicle profile " + ms + ": " + f.last);
+          });
+          // failed on-demand builds may be tried again
+          var it2 = runtimeState.entrySet().iterator();
+          while (it2.hasNext()) { var en = it2.next(); if (String(en.getValue()) === "failed") it2.remove(); }
+        } catch (e) { problem = String(e); }
+        log("Cache Labels: " + (problem || "started for " + LABEL_PSDZ));
+        javax.swing.SwingUtilities.invokeLater(function () { done(problem, now); });
+      }}));
+    },
+    stop: function () {
+      new java.lang.ProcessBuilder(Java.to([PYTHON, new File(TOOLS, "label_cache.py").getPath(), "--off", LABEL_PSDZ], "java.lang.String[]")).start();
+      log("Cache Labels: stopped");
+    },
+    psdzdata: LABEL_PSDZ,
+    // progress.json as label_cache.py last wrote it, or null
+    progress: function () {
+      try { return JSON.parse(String(new java.lang.String(java.nio.file.Files.readAllBytes(new File(String(System.getProperty("ocm.labels.progress"))).toPath()), "UTF-8"))); }
+      catch (e) { return null; }
+    }
+  };
 
   // OpenLauncher section in E-Sys's navigation bar (esys/tools.js). Optional: any problem only disables the tools.
   var tools = null;
@@ -1040,7 +1061,7 @@
     if (toolsFile.exists() && feature("tools")) {
       tools = load(toolsFile.getPath())({
         log: log, defDir: DEF_DIR, runtimeDir: RUNTIME_DIR, python: PYTHON, tools: TOOLS,
-        logDir: LOG_FILE.getParentFile(), loadXmlDef: loadXmlDef, cacheLabels: cacheLabels,
+        logDir: LOG_FILE.getParentFile(), loadXmlDef: loadXmlDef, labelCache: LABEL_DIR && LABEL_PSDZ ? labelCache : null, ownDef: ownDefFile,
         findDef: function (cid, ver) { var v = String(ver).split("_"); return findXmlDefFile(cid, v[0], v[1], v[2]); }
       });
       System.getProperties().put("ocm.toolsObj", tools);   // test hook (headless tests)
