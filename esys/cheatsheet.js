@@ -5,6 +5,8 @@
 //   Apply   picks the entry's value in the FDL editor through E-Sys's own FDLController.setValue, exactly like choosing it
 //           from the value list by hand. Only the editor's open NCD changes; saving and coding stay with E-Sys and you.
 //
+// The pane folds to a narrow strip (the » button in its corner; click the strip to open it again).
+//
 // Loaded by tools.js. The FDL Editor is E-Sys's real module (same view object); this file only docks a pane next to it.
 (function (h) {
   var File = java.io.File;
@@ -365,7 +367,16 @@
       c.fill = GBC.HORIZONTAL; c.anchor = GBC.WEST; c.insets = new Awt.Insets(top, left, 0, 0); return c;
     }
     head.add(title, gbc(0, 0, 1, 3, 0, 0));
-    head.add(refresh, gbc(3, 0, 0, 1, 8, 0));
+    var fold = new Sw.JButton(chevrons(false));
+    fold.setToolTipText("Hide the cheat codes");
+    fold.setFocusable(false);
+    fold.putClientProperty("JButton.buttonType", "toolBarButton");
+    if (!FLAT) { fold.setBorderPainted(false); fold.setPreferredSize(new Awt.Dimension(28, 24)); }
+    fold.addActionListener(function () { setFolded(true); });
+    var corner = new Sw.JPanel(new Awt.BorderLayout(6, 0));
+    corner.add(refresh, Awt.BorderLayout.CENTER);
+    corner.add(fold, Awt.BorderLayout.EAST);
+    head.add(corner, gbc(3, 0, 0, 1, 8, 0));
     head.add(info, gbc(0, 1, 1, 4, 0, 2));
     if (!FLAT) head.add(new Sw.JLabel("Search: "), gbc(0, 2, 0, 1, 0, 10));
     head.add(search, gbc(1, 2, 1, 1, 0, 10));
@@ -487,6 +498,7 @@
       var n = state.codes.filter(function (x) { return x.status !== "bad"; }).length;
       info.setText("<html><b>" + state.ix.ecu + "  CAFD_" + state.ix.cid + "_" + state.ix.ver + "</b>: " + state.codes.length +
                    " cheat sheet entries, " + n + " fit this version</html>");
+      count(n);
       var sheets = [ALL_SHEETS];
       state.codes.forEach(function (x) { if (sheets.indexOf(x.code.sheet) < 0) sheets.push(x.code.sheet); });
       var cur = sheetBox.getSelectedItem();
@@ -499,7 +511,7 @@
       state.tree = tree;
       status.setText(" ");
       state.ix = tree ? indexCaf(tree) : null;
-      if (!state.ix) { info.setText(NO_NCD); state.codes = []; filterView(); return; }
+      if (!state.ix) { info.setText(NO_NCD); count(0); state.codes = []; filterView(); return; }
       if (sheetsByCafd === null) loadSheets();
       recheck(false);
     }
@@ -542,13 +554,100 @@
     return { panel: p, load: load, recheck: recheck, state: state };
   }
 
+  // ------------------------------------------------------------------ folding the pane away
+  // Folded, the pane is a narrow strip on the right: its name, how many codes fit the open NCD, and a click opens it
+  // again. Remembered for the next start in cheatcodes.txt, next to the log.
+  var STRIP = 32, side = null, strip = null, folded = false, fits = 0, paneWidth = 0, divider = 0;
+
+  function stateFile() {
+    var f = java.lang.System.getProperty("ocm.log");
+    return f ? new File(new File(String(f)).getParentFile(), "cheatcodes.txt") : null;
+  }
+  function wasFolded() {
+    try { var f = stateFile(); return !!f && f.exists() && String(new java.lang.String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8")).trim() === "folded"; }
+    catch (e) { return false; }
+  }
+  function count(n) {
+    fits = n;
+    if (strip) { strip.setToolTipText("Show the cheat codes" + (n ? " (" + n + " fit this version)" : "")); strip.repaint(); }
+  }
+  function drawChevrons(g0, x, y, left, color) {        // « or », 12 x 12
+    var g = g0.create();
+    try {
+      g.setRenderingHint(Awt.RenderingHints.KEY_ANTIALIASING, Awt.RenderingHints.VALUE_ANTIALIAS_ON);
+      g.setRenderingHint(Awt.RenderingHints.KEY_STROKE_CONTROL, Awt.RenderingHints.VALUE_STROKE_PURE);
+      g.setColor(color); g.setStroke(new Awt.BasicStroke(1.4, 1, 1));
+      [2, 7].forEach(function (at) {
+        var a = left ? at + 4 : at, b = left ? at : at + 4, line = new java.awt.geom.Path2D.Double();
+        line.moveTo(x + a, y + 2); line.lineTo(x + b, y + 6); line.lineTo(x + a, y + 10);
+        g.draw(line);
+      });
+    } finally { g.dispose(); }
+  }
+  function chevrons(left) {
+    return new Sw.Icon({
+      getIconWidth: function () { return 13; }, getIconHeight: function () { return 12; },
+      paintIcon: function (c, g, x, y) { drawChevrons(g, x, y, left, c.getForeground()); }
+    });
+  }
+  function buildStrip() {
+    var b = new (Java.extend(Sw.JButton))({
+      getPreferredSize: function () { return new Awt.Dimension(STRIP, 100); },
+      getMinimumSize: function () { return new Awt.Dimension(STRIP, 40); },
+      paintComponent: function (g0) {
+        var g = g0.create();
+        try {
+          var hints = Awt.Toolkit.getDefaultToolkit().getDesktopProperty("awt.font.desktophints");
+          if (hints) g.addRenderingHints(hints);
+          var w = b.getWidth(), hh = b.getHeight(), fg = b.getForeground(), over = b.getModel().isRollover() || b.isFocusOwner();
+          var part = function (a) { return new Awt.Color(fg.getRed(), fg.getGreen(), fg.getBlue(), a); };
+          g.setColor(Sw.UIManager.getColor("Panel.background")); g.fillRect(0, 0, w, hh);
+          if (over) { g.setColor(part(18)); g.fillRect(0, 0, w, hh); }
+          g.setColor(part(40)); g.fillRect(0, 0, 1, hh);
+          drawChevrons(g, (w - 13) / 2, 18, true, over ? fg : DIM);
+          // the name, read from top to bottom
+          var bold = b.getFont().deriveFont(Awt.Font.BOLD), fm = g.getFontMetrics(bold);
+          g["translate(double,double)"](w / 2, 46); g["rotate(double)"](Math.PI / 2);
+          var base = (fm.getAscent() - fm.getDescent()) / 2;
+          g.setFont(bold); g.setColor(fg); g["drawString(String,float,float)"]("Cheat codes", 0, base);
+          if (fits) { g.setFont(b.getFont()); g.setColor(DIM); g["drawString(String,float,float)"](String(fits), fm.stringWidth("Cheat codes") + 10, base); }
+        } finally { g.dispose(); }
+      }
+    });
+    b.setBorder(null); b.setContentAreaFilled(false); b.setFocusPainted(false); b.setRolloverEnabled(true);
+    b.getAccessibleContext().setAccessibleName("Show the cheat codes");
+    b.addActionListener(function () { setFolded(false); });
+    return b;
+  }
+
+  function setFolded(on) {
+    if (on === folded) return;
+    if (on) paneWidth = side.getWidth();
+    folded = on;
+    try { java.nio.file.Files.write(stateFile().toPath(), new java.lang.String(on ? "folded" : "open").getBytes("UTF-8")); }
+    catch (e) { log("Cheat codes: couldn't remember that the pane is " + (on ? "folded" : "open") + ": " + e); }
+    arrange();
+  }
+  // The strip or the pane in the right half of the split, at its own width
+  function arrange() {
+    side.removeAll();
+    side.add(folded ? strip : ui.pane.panel, Awt.BorderLayout.CENTER);
+    split.setDividerSize(folded ? 0 : divider);
+    split.setResizeWeight(folded ? 1 : 0.62);
+    place(3);
+    side.revalidate(); split.repaint();
+  }
+  // A place for the divider only means something once the window has given the split its size
+  function place(tries) {
+    var w = split.getWidth();
+    if (w > 0) {
+      split.setDividerLocation(folded ? w - STRIP : paneWidth > 0 && paneWidth < w * 0.8 ? w - paneWidth - divider : Math.round(w * 0.62));
+      split.validate();
+    } else if (tries > 0) Sw.SwingUtilities.invokeLater(function () { place(tries - 1); });
+  }
+
   // ------------------------------------------------------------------ window = FDL Editor + pane
   var split = null, lastCaf = null;
-
-  // A share of the width only means something once the window has given the split its size
-  function divide(share) {
-    Sw.SwingUtilities.invokeLater(function () { if (split.getWidth() > 0) split.setDividerLocation(share); else Sw.SwingUtilities.invokeLater(function () { split.setDividerLocation(share); }); });
-  }
 
   // Puts the cheat code pane to the right of E-Sys's FDL editor view (which stays E-Sys's own object, inside our split).
   function wrap(view) {
@@ -558,10 +657,15 @@
     }
     if (!split) {
       split = new Sw.JSplitPane(Sw.JSplitPane.HORIZONTAL_SPLIT);
-      split.setResizeWeight(0.62);
-      split.setRightComponent(ui.pane.panel);
       split.setBorder(null);
       split.putClientProperty("ocmCheatSheet", java.lang.Boolean.TRUE);
+      divider = split.getDividerSize();
+      side = new Sw.JPanel(new Awt.BorderLayout());
+      split.setRightComponent(side);
+      strip = buildStrip();
+      count(fits);
+      folded = wasFolded();
+      arrange();
     }
     var frame = h.esysFrame();
     var curField = h.field(null, h.cls("com.bmw.esys.gui.control.EsysFrame"), "currentView");
@@ -571,9 +675,10 @@
       split.setLeftComponent(inner);
       inner.setVisible(true);
       curField.set(frame, split);
-      divide(0.62);
+      if (!folded && side.getWidth() > STRIP) paneWidth = side.getWidth();    // back from another module: as it was
+      Sw.SwingUtilities.invokeLater(function () { place(3); });
     }
-    split.setVisible(true);
+    split.setVisible(true);   // E-Sys hides the view it switches away from (EsysFrame.setCurrentViewVisible)
     lastCaf = null;
     var w = Sw.SwingUtilities.getWindowAncestor(split);
     if (w) { w.validate(); w.repaint(); }
@@ -613,32 +718,9 @@
         ctl.openModule("FDLEditor", "module.section.editors", new java.util.HashMap());   // E-Sys's own FDL Editor module
       }
     }
-    var view = curField.get(frame);
-    if (!ui) {
-      var pane = buildPane();
-      ui = { pane: pane, reload: function () { lastCaf = null; } };
-    }
-    if (!split) {
-      split = new Sw.JSplitPane(Sw.JSplitPane.HORIZONTAL_SPLIT);
-      split.setResizeWeight(0.6);
-      split.setRightComponent(ui.pane.panel);
-      split.setBorder(null);
-      split.putClientProperty("ocmCheatSheet", java.lang.Boolean.TRUE);
-    }
-    if (view !== split) {
-      // a Cheat Sheet split from an earlier agent instance (hot reload) is unwrapped: keep only E-Sys's FDL view
-      var inner = (view instanceof Sw.JSplitPane && view.getClientProperty("ocmCheatSheet")) ? view.getLeftComponent() : view;
-      Java.type("com.bmw.esys.gui.AbstractView").replace(view, split);
-      split.setLeftComponent(inner);
-      inner.setVisible(true);
-      curField.set(frame, split);
-      divide(0.6);
-    }
-    split.setVisible(true);   // E-Sys hides the view it switches away from (EsysFrame.setCurrentViewVisible)
+    wrap(curField.get(frame));
+    setFolded(false);
     h.selectOurBar();
-    lastCaf = null;
-    var w = Sw.SwingUtilities.getWindowAncestor(split);
-    if (w) { w.validate(); w.repaint(); }
   }
 
   // While the window is showing: follow what the FDL editor has open. A newly opened CAFD is checked one tick later (after
