@@ -321,7 +321,10 @@ def env_for(esys_dir):
     env = dict(os.environ)
     jre = jre_dir(esys_dir)
     env["JAVA_HOME"] = jre
-    env["PATH"] = os.pathsep.join([os.path.join(jre, "bin"), env.get("PATH", "")])
+    # esys/bin: stand-ins for Windows programs that E-Sys starts (hh, its help viewer)
+    env["PATH"] = os.pathsep.join([os.path.join(jre, "bin"), os.path.join(config.ESYS_SCRIPTS, "bin"),
+                                   env.get("PATH", "")])
+    env["OCM_PYTHON"] = sys.executable
     for k in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"):
         env.pop(k, None)  # start from a clean JVM: nobody else's agents in our process
     return env

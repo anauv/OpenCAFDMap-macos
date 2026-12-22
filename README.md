@@ -122,6 +122,8 @@ Your own names go in `my_names.tsv` in the workspace; press **Apply names** and 
 - Coding values you can read and click: `nicht_aktiv` instead of `wert_02 nicht_aktiv [default]`, in a field as wide as
   the tree, with its code on the right. Edit or a double-click opens the list at once; Esc changes nothing. A value
   without a known name keeps its number (`esys/values.js`).
+- E-Sys's help button and Help > Help work: E-Sys's own manual opens in your browser, at the page of the module you're in,
+  with its contents on the left. (E-Sys starts Windows' help viewer for this; `esys/bin/hh` takes its place.)
 - A Mac-like E-Sys: its menus in the menu bar at the top of the screen, its own icon and name in the Dock, and the
   title bar following light/dark mode.
 - **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started

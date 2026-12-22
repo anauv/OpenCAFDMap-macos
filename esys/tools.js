@@ -599,7 +599,16 @@
   function selectTool(id) {
     Object.keys(toolIcons).forEach(function (k) { markIcon(toolIcons[k], k === id); });
     selectedTool = id;
+    noteTool(id);
     if (id) deselectEsys();
+  }
+  // For E-Sys's help button (ocm/esys_help.py): E-Sys still names its own last module there while a tool of ours is open
+  function noteTool(id) {
+    try {
+      var f = new File(api.logDir, "open_tool.txt");
+      if (id) java.nio.file.Files.write(f.toPath(), new java.lang.String(id).getBytes("UTF-8"));
+      else f["delete"]();
+    } catch (e) { log("open_tool.txt: " + e); }
   }
   function toolButton(id, text, icon, tip, action) {
     var p = new Sw.JPanel();
@@ -674,6 +683,7 @@
         outlook = ob;
         ob.addBar(BAR_NAME, sectionPanel(darkMode() ? new Awt.Color(0x3C, 0x3F, 0x41) : new Awt.Color(0xA0, 0xA0, 0xA3)));
         installed = true;
+        noteTool(null);   // left behind when E-Sys was closed with a tool open
         log("OpenLauncher section added to E-Sys (Compare NCD" + (faHelper ? ", FA Helper" : "") +
             (dtc ? ", DTC" : "") + ")");
       } catch (e) {

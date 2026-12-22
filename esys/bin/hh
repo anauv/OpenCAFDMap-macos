@@ -1,0 +1,4 @@
+#!/bin/sh
+# E-Sys opens its manual with "hh", the help viewer of Windows. ocm/esys.py puts this folder on E-Sys's PATH, so the
+# help button lands here: ocm/esys_help.py opens the same page in the browser.
+exec "${OCM_PYTHON:-python3}" "$(dirname "$0")/../../ocm/esys_help.py" "$@"
