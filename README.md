@@ -113,6 +113,10 @@ Your own names go in `my_names.tsv` in the workspace; press **Apply names** and 
 - Modern look (Settings > **Modern look**, on by default): E-Sys's window gets FlatLaf's macOS theme, light or dark
   like your Mac, a Mac-style sidebar with all modules (click a section to fold it), new line icons, and colours and
   widths that fit (`esys/look.js`, `esys/look-fx.css`). It's only what's on screen: nothing in the E-Sys folder changes.
+- Favorites: click the star next to a module in the sidebar (or right-click it) to put it in **Favorites** at the top.
+- Coding values you can read and click: `nicht_aktiv` instead of `wert_02 nicht_aktiv [default]`, in a field as wide as
+  the tree, with its code on the right. Edit or a double-click opens the list at once; Esc changes nothing. A value
+  without a known name keeps its number (`esys/values.js`).
 - A Mac-like E-Sys: its menus in the menu bar at the top of the screen, its own icon and name in the Dock, and the
   title bar following light/dark mode.
 - **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started

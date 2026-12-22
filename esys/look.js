@@ -26,6 +26,7 @@
   // ------------------------------------------------------------------ 1. icons, on a 24 x 24 grid
   // l: line x,y,...  p: closed line  r: rounded rectangle x,y,w,h,arc  o: circle x,y,r  d: filled circle  a: arc x,y,r,start,extent
   var DOC = ["p", 6, 3, 14, 3, 19, 8, 19, 21, 6, 21], FOLD = ["l", 14, 3, 14, 8, 19, 8];
+  var STAR = ["p", 12, 3.2, 14.7, 8.9, 21, 9.7, 16.4, 14, 17.6, 20.3, 12, 17.2, 6.4, 20.3, 7.6, 14, 3, 9.7, 9.3, 8.9];
   var LENS = ["o", 10.5, 10.5, 6.5], HANDLE = ["l", 15.3, 15.3, 20.5, 20.5];
   var G = {
     calc:     [["r", 5, 3, 14, 18, 3], ["l", 8.5, 7.5, 15.5, 7.5], ["d", 9, 12, 1.1], ["d", 12, 12, 1.1], ["d", 15, 12, 1.1], ["d", 9, 16.5, 1.1], ["d", 12, 16.5, 1.1], ["d", 15, 16.5, 1.1]],
@@ -52,6 +53,7 @@
     chip:     [["r", 6, 6, 12, 12, 2.5], ["l", 9.5, 6, 9.5, 3], ["l", 14.5, 6, 14.5, 3], ["l", 9.5, 21, 9.5, 18], ["l", 14.5, 21, 14.5, 18], ["l", 3, 9.5, 6, 9.5], ["l", 3, 14.5, 6, 14.5], ["l", 18, 9.5, 21, 9.5], ["l", 18, 14.5, 21, 14.5]],
     search:   [LENS, HANDLE],
     box:      [["p", 12, 3, 20, 7.3, 20, 16.7, 12, 21, 4, 16.7, 4, 7.3], ["l", 4, 7.3, 12, 11.7, 20, 7.3], ["l", 12, 11.7, 12, 21]],
+    star:     [STAR],
     folder:   [["p", 3, 5.5, 9, 5.5, 11.2, 8, 21, 8, 21, 19, 3, 19]],
     app:      [["r", 3.5, 4.5, 17, 15, 3], ["l", 3.5, 9, 20.5, 9]],
     compare:  [["l", 3.5, 8.5, 19, 8.5], ["l", 15, 4.5, 19, 8.5, 15, 12.5], ["l", 20.5, 16, 5, 16], ["l", 9, 12, 5, 16, 9, 20]],
@@ -167,7 +169,15 @@
     Logisticdatamanagement: "folder", "SWE-Explorer": "box", ExternalApplication: "app",
     "Compare NCD": "compare", "Cache Labels": "disk", "FA Helper": "car", "DTC": "warn"
   };
-  var ROW = 28, HEAD = 34, PAD = 10;
+  var ROW = 28, HEAD = 34, PAD = 10, FAV = "Favorites";
+  function drawStar(g, x, y, filled, hot) {
+    if (filled) {
+      var s = new Awt.geom.Path2D.Double(), k = 16 / 24;
+      for (var i = 1; i < STAR.length; i += 2) s[i === 1 ? "moveTo" : "lineTo"](x + STAR[i] * k, y + STAR[i + 1] * k);
+      s.closePath(); g.setColor(C.accent); g.fill(s);
+    }
+    draw(g, "star", x, y, 16, filled || hot ? C.accent : C.dim);
+  }
 
   function priv(o, name) {
     for (var k = o.getClass(); k; k = k.getSuperclass()) {
@@ -177,22 +187,23 @@
   }
   function call(o, name) { var m = o.getClass().getDeclaredMethod(name); m.setAccessible(true); return m.invoke(o); }
 
-  function stateFile() {
+  function stateFile(name) {
     var log = java.lang.System.getProperty("ocm.log");
-    return log ? new java.io.File(new java.io.File(String(log)).getParentFile(), "sidebar.txt") : null;
+    return log ? new java.io.File(new java.io.File(String(log)).getParentFile(), name) : null;
   }
-  function readClosed() {          // the sections the user folded, one name per line
+  // What the user chose, one name per line: sidebar.txt the folded sections, favorites.txt the favorite modules
+  function readNames(file) {
     var out = {};
     try {
-      var f = stateFile();
+      var f = stateFile(file);
       if (f && f.exists()) for each (var l in java.nio.file.Files.readAllLines(f.toPath())) if (String(l)) out[String(l)] = true;
     } catch (e) {}
     return out;
   }
-  function saveClosed(closed) {
+  function saveNames(file, names) {
     try {
-      java.nio.file.Files.write(stateFile().toPath(), new java.lang.String(Object.keys(closed).join("\n")).getBytes("UTF-8"));
-    } catch (e) {}
+      java.nio.file.Files.write(stateFile(file).toPath(), new java.lang.String(Object.keys(names).join("\n")).getBytes("UTF-8"));
+    } catch (e) { note("macOS: couldn't save " + file + ": " + e); }
   }
 
   // The sections and modules as E-Sys has them now (its own buttons, in its own order).
@@ -213,7 +224,7 @@
   function marked(b) { return b.getBorder() instanceof Sw.border.CompoundBorder; }
 
   function sidebar(bar) {
-    var closed = readClosed(), sections = [], rows = [], hover = -1, sig = "", shown = null;
+    var closed = readNames("sidebar.txt"), favs = readNames("favorites.txt"), sections = [], rows = [], hover = -1, onStar = false, sig = "", shown = null;
     var font = UIM.getFont("Label.font"), small = font.deriveFont(Awt.Font.BOLD, font.getSize2D() - 1.5);
 
     var List = Java.extend(Sw.JComponent, Sw.Scrollable);
@@ -238,14 +249,16 @@
             if (on || (hover === i && able)) { g.setColor(on ? C.select : C.hover); g.fill(new Round(PAD, r.y, w - 2 * PAD, r.h, 12, 12)); }
             var col = !able ? new Color(C.dim.getRed(), C.dim.getGreen(), C.dim.getBlue(), 120) : on ? C.accent : C.icon;
             draw(g, MODULES[String(r.button.getName() || r.label)] || MODULES[r.label] || "app", PAD + 8, r.y + 6, 16, col);
+            var star = hover === i;                       // the star to add or remove a favorite, under the mouse
+            if (star) drawStar(g, w - PAD - 25, r.y + 6, !!favs[key(r)], onStar);
             g.setFont(font); g.setColor(able ? C.text : col);
             var fm = g.getFontMetrics();
-            g.drawString(Sw.SwingUtilities.layoutCompoundLabel(fm, r.label, null, 0, 2, 0, 2, new Awt.Rectangle(0, 0, w - 2 * PAD - 38, r.h),
+            g.drawString(Sw.SwingUtilities.layoutCompoundLabel(fm, r.label, null, 0, 2, 0, 2, new Awt.Rectangle(0, 0, w - 2 * PAD - (star ? 62 : 38), r.h),
                          new Awt.Rectangle(), new Awt.Rectangle(), 0), PAD + 32, r.y + (r.h + fm.getAscent() - fm.getDescent()) / 2);
           });
         } finally { g.dispose(); }
       },
-      getToolTipText: function (e) { var r = rows[at(e)]; return r && !r.head ? (r.button.getToolTipText() || r.label) : null; },
+      getToolTipText: function (e) { var r = rows[at(e)]; return r && !r.head && starAt(e, r) ? starText(r) : r && !r.head ? (r.button.getToolTipText() || r.label) : null; },
       getPreferredScrollableViewportSize: function () { return list.getPreferredSize(); },
       getScrollableUnitIncrement: function () { return ROW; },
       getScrollableBlockIncrement: function (v) { return v.height - ROW; },
@@ -256,10 +269,28 @@
     Sw.ToolTipManager.sharedInstance().registerComponent(list);
 
     function at(e) { var y = e.getY(); for (var i = 0; i < rows.length; i++) if (y >= rows[i].y && y < rows[i].y + rows[i].h) return i; return -1; }
+    // Favorites: modules with a star, in a section at the top as long as there are any. They stay in their own section too.
+    function key(m) { return String(m.button.getName() || m.text || m.label); }
+    function favorites() {
+      var by = {};
+      sections.forEach(function (s) { s.items.forEach(function (m) { if (!by[key(m)]) by[key(m)] = m; }); });
+      return Object.keys(favs).filter(function (k) { return by[k]; }).map(function (k) { return by[k]; });
+    }
+    function starAt(e, r) { return r && !r.head && e.getX() >= list.getWidth() - PAD - 32 && e.getX() < list.getWidth() - PAD; }
+    function starText(r) { return favs[key(r)] ? "Remove from Favorites" : "Add to Favorites"; }
+    function toggle(r) {
+      var before = favorites().length && !closed[FAV] ? favorites().length : 0, had = favorites().length > 0;
+      if (favs[key(r)]) delete favs[key(r)]; else favs[key(r)] = true;
+      saveNames("favorites.txt", favs);
+      layout();
+      // the list below doesn't move under the mouse while you add or remove
+      var n = favorites().length, shift = ((n && !closed[FAV] ? n : 0) - before) * ROW + ((n > 0) - had) * HEAD, v = list.getVisibleRect();
+      if (v.y > 0 && shift) Sw.SwingUtilities.invokeLater(function () { list.scrollRectToVisible(new Awt.Rectangle(0, Math.max(0, v.y + shift), 1, v.height)); });
+    }
     function layout() {
-      var y = 4;
+      var y = 4, fav = favorites();
       rows = [];
-      sections.forEach(function (s) {
+      (fav.length ? [{ name: FAV, items: fav }] : []).concat(sections).forEach(function (s) {
         rows.push({ head: true, text: s.name, y: y, h: HEAD }); y += HEAD;
         if (!closed[s.name]) s.items.forEach(function (m) { rows.push({ label: m.text, button: m.button, y: y, h: ROW }); y += ROW; });
       });
@@ -293,15 +324,26 @@
 
     var Mouse = Java.extend(Awt.event.MouseAdapter);
     var mouse = new Mouse({
-      mouseMoved: function (e) { var i = at(e); if (i !== hover) { hover = i; list.repaint(); } },
+      mouseMoved: function (e) {
+        var i = at(e), s = !!starAt(e, rows[i]);
+        if (i !== hover || s !== onStar) { hover = i; onStar = s; list.repaint(); }
+      },
       mouseExited: function () { hover = -1; list.repaint(); },
       mousePressed: function (e) {
-        if (e.getButton() !== 1 || e.isPopupTrigger()) return;
         var r = rows[at(e)];
         if (!r) return;
+        if (e.isPopupTrigger() || e.getButton() === 3) {
+          if (r.head) return;
+          var menu = new Sw.JPopupMenu(), it = new Sw.JMenuItem(starText(r));
+          it.addActionListener(function () { toggle(r); });
+          menu.add(it); menu.show(list, e.getX(), e.getY());
+          return;
+        }
+        if (e.getButton() !== 1) return;
+        if (starAt(e, r)) { toggle(r); return; }
         if (r.head) {
           if (closed[r.text]) delete closed[r.text]; else closed[r.text] = true;
-          saveClosed(closed); layout();
+          saveNames("sidebar.txt", closed); layout();
         } else if (r.button.isEnabled()) { shown = r.button; r.button.doClick(0); }
       }
     });

@@ -14,6 +14,7 @@
 // 4. The menu bar and JavaFX. Modules such as the Anflash-Editor load on JavaFX's thread, which on a Mac is the main
 //    thread. If E-Sys changes its menus at that moment, the two wait for each other and E-Sys freezes for good. E-Sys's
 //    menu bar now first lets JavaFX finish what it's doing.
+// 5. Coding values (esys/values.js): readable names and wide, easy to click fields in the FDL-Editor.
 // 1 and 2 work through one EventQueue pushed in front of AWT's.
 (function () {
   var System = java.lang.System;
@@ -99,6 +100,11 @@
     t.start();
   }
   if (String(System.getProperty("apple.laf.useScreenMenuBar")) === "true") menuGuard();
+
+  // ---------------------------------------------------------------- 5. coding values
+  try {
+    load(new java.io.File(new java.io.File(String(System.getProperty("ocm.agent"))).getParentFile(), "values.js").getPath())({ note: note });
+  } catch (eValues) { note("Coding values: not active: " + eValues); }
 
   // ---------------------------------------------------------------- 1. right-click menus
   function popupRelease(e) {
