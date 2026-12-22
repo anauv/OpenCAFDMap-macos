@@ -111,8 +111,8 @@ Your own names go in `my_names.tsv` in the workspace; press **Apply names** and 
 - Finder file dialogs: when E-Sys opens or saves a file, macOS's own open/save panel is shown instead of E-Sys's
   Windows-style file chooser (Settings > **Finder file dialogs**, on by default).
 - Modern look (Settings > **Modern look**, on by default): E-Sys's window gets FlatLaf's macOS theme, light or dark
-  like your Mac, with a calm sidebar for E-Sys's navigation bar. E-Sys only picks a look on Windows and Linux, so on a
-  Mac this is set before its window is built; nothing in E-Sys is changed.
+  like your Mac, a Mac-style sidebar with all modules (click a section to fold it), new line icons, and colours and
+  widths that fit (`esys/look.js`, `esys/look-fx.css`). It's only what's on screen: nothing in the E-Sys folder changes.
 - A Mac-like E-Sys: its menus in the menu bar at the top of the screen, its own icon and name in the Dock, and the
   title bar following light/dark mode.
 - **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started

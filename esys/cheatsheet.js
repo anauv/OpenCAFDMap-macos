@@ -12,17 +12,26 @@
   var Awt = java.awt;
   var log = h.log;
 
-  var GREEN = new Awt.Color(0x0B, 0x7A, 0x3E), BLUE = new Awt.Color(0x2A, 0x5D, 0xA8),
-      ORANGE = new Awt.Color(0xB5, 0x5A, 0x00), RED = new Awt.Color(0xB4, 0x23, 0x18);
-  var STATUS = {
-    ok:      { text: "✓ compatible", color: GREEN },
-    set:     { text: "● already set", color: BLUE },
-    partial: { text: "◐ partly compatible", color: ORANGE },
-    custom:  { text: "✎ custom value", color: ORANGE },
-    nofunc:  { text: "✗ not in this version", color: RED },
-    noval:   { text: "✗ value not in this version", color: RED },
-    bad:     { text: "✗ not for this version", color: RED }
-  };
+  // Colours that are readable on a dark and on a light E-Sys. Set when the pane is built: this file is loaded before
+  // E-Sys has its theme. FLAT: the modern look is on (esys/look.js).
+  var FLAT = false, DIM = null, STATUS = {};
+  function colours() {
+    var bg = Sw.UIManager.getColor("Panel.background");
+    var dark = !!bg && bg.getRed() + bg.getGreen() + bg.getBlue() < 384;
+    function rgb(d, l) { return new Awt.Color(dark ? d : l); }
+    var GREEN = rgb(0x32D158, 0x0B7A3E), BLUE = rgb(0x6CB4FF, 0x2A5DA8), ORANGE = rgb(0xFFB340, 0xB55A00), RED = rgb(0xFF6961, 0xB42318);
+    FLAT = String(Sw.UIManager.getLookAndFeel().getClass().getName()).indexOf("flatlaf") >= 0;
+    DIM = rgb(0x98989D, 0x6E6E73);
+    STATUS = {
+      ok:      { text: "✓ compatible", color: GREEN },
+      set:     { text: "● already set", color: BLUE },
+      partial: { text: "◐ partly compatible", color: ORANGE },
+      custom:  { text: "✎ custom value", color: ORANGE },
+      nofunc:  { text: "✗ not in this version", color: RED },
+      noval:   { text: "✗ value not in this version", color: RED },
+      bad:     { text: "✗ not for this version", color: RED }
+    };
+  }
 
   // ------------------------------------------------------------------ cheat sheets
   var sheetsByCafd = null;   // cafd id -> [code]; code = {sheet, kind, author, desc, steps: [{addr,start,end,mask,value,comment}]}
@@ -329,32 +338,40 @@
 
   // ------------------------------------------------------------------ the pane
   var ui = null;
+  var NO_NCD = "Load an NCD (or CAF) in the FDL editor on the left.", ALL_SHEETS = "All authors";
 
   function buildPane() {
-    var p = new Sw.JPanel(new Awt.BorderLayout(0, 4));
-    p.setBorder(Sw.BorderFactory.createEmptyBorder(4, 4, 4, 4));
+    colours();
+    var p = new Sw.JPanel(new Awt.BorderLayout(0, 10));
+    p.setBorder(Sw.BorderFactory.createEmptyBorder(12, 12, 10, 12));
     p.setMinimumSize(new Awt.Dimension(320, 100));
 
-    var head = new Sw.JPanel(new Awt.GridBagLayout());
-    head.setBorder(Sw.BorderFactory.createTitledBorder("Cheat codes (OpenLauncher)"));
-    var GBC = Awt.GridBagConstraints;
-    function gbc(x, y, wx, w) {
-      var c = new GBC(); c.gridx = x; c.gridy = y; c.weightx = wx; c.gridwidth = w || 1;
-      c.fill = wx ? GBC.HORIZONTAL : GBC.NONE; c.anchor = GBC.WEST; c.insets = new Awt.Insets(2, 4, 2, 4); return c;
-    }
-    var info = new Sw.JLabel("Load an NCD (or CAF) in the FDL editor on the left.");
+    var title = new Sw.JLabel("Cheat codes");
+    title.setFont(title.getFont().deriveFont(Awt.Font.BOLD, title.getFont().getSize2D() + 3));
+    var info = new Sw.JLabel(NO_NCD);
+    info.setForeground(DIM);
     var show = new Sw.JComboBox(Java.to(["Compatible", "All for this CAFD"], "java.lang.Object[]"));
-    var sheetBox = new Sw.JComboBox();
+    var sheetBox = new Sw.JComboBox(Java.to([ALL_SHEETS], "java.lang.Object[]"));
     var search = new Sw.JTextField();
+    search.putClientProperty("JTextField.placeholderText", "Search");
+    search.putClientProperty("JTextField.showClearButton", true);
     var refresh = new Sw.JButton("Refresh");
-    head.add(info, gbc(0, 0, 1, 4));
-    head.add(new Sw.JLabel("Show:"), gbc(0, 1, 0));
-    head.add(show, gbc(1, 1, 0));
-    head.add(new Sw.JLabel("Author:"), gbc(2, 1, 0));
-    head.add(sheetBox, gbc(3, 1, 1));
-    head.add(new Sw.JLabel("Search:"), gbc(0, 2, 0));
-    head.add(search, gbc(1, 2, 1, 2));
-    head.add(refresh, gbc(3, 2, 0));
+    refresh.setToolTipText("Read the cheat codes again and check them against the open NCD");
+
+    var head = new Sw.JPanel(new Awt.GridBagLayout());
+    var GBC = Awt.GridBagConstraints;
+    function gbc(x, y, wx, w, left, top) {
+      var c = new GBC(); c.gridx = x; c.gridy = y; c.weightx = wx; c.gridwidth = w;
+      c.fill = GBC.HORIZONTAL; c.anchor = GBC.WEST; c.insets = new Awt.Insets(top, left, 0, 0); return c;
+    }
+    head.add(title, gbc(0, 0, 1, 3, 0, 0));
+    head.add(refresh, gbc(3, 0, 0, 1, 8, 0));
+    head.add(info, gbc(0, 1, 1, 4, 0, 2));
+    if (!FLAT) head.add(new Sw.JLabel("Search: "), gbc(0, 2, 0, 1, 0, 10));
+    head.add(search, gbc(1, 2, 1, 1, 0, 10));
+    head.add(show, gbc(2, 2, 0, 1, 8, 10));
+    head.add(sheetBox, gbc(3, 2, 0, 1, 8, 10));
+    sheetBox.setPrototypeDisplayValue("All cheat code files");
     p.add(head, Awt.BorderLayout.NORTH);
 
     var state = { ix: null, tree: null, codes: [], view: [], sel: null };
@@ -405,38 +422,60 @@
     var stepTable = new Sw.JTable(stepModel);
     stepTable.setDefaultRenderer(java.lang.Object.class, statusRenderer(function (r) { return state.sel.results[r].status; }));
     stepTable.setSelectionMode(Sw.ListSelectionModel.SINGLE_SELECTION);
+    [codeTable, stepTable].forEach(function (t) {
+      t.setFillsViewportHeight(true);
+      t.setPreferredScrollableViewportSize(new Awt.Dimension(300, 120));   // the window decides, not the number of rows
+      t.getTableHeader().setReorderingAllowed(false);
+      var hr = t.getTableHeader().getDefaultRenderer();
+      if (hr instanceof Sw.JLabel) hr.setHorizontalAlignment(Sw.SwingConstants.LEFT);
+    });
     var detail = new Sw.JLabel(" ");
     var bGo = new Sw.JButton("Go to"), bApply = new Sw.JButton("Apply"), status = new Sw.JLabel(" ");
+    status.setForeground(DIM);
     bGo.setToolTipText("Select this function in the FDL tree (the selected step, or the first one)");
     bApply.setToolTipText("Pick these values in the FDL editor (only the open NCD changes; save and code in E-Sys as usual)");
     if (h.applyEnabled === false) {                 // untested E-Sys version without "Try anyway"
-      bApply.setEnabled(false);
       bApply.setToolTipText(h.applyOffReason || "Apply is off on this E-Sys version");
     }
-    var actions = new Sw.JPanel(new Awt.FlowLayout(Awt.FlowLayout.RIGHT, 4, 0));
+    var actions = new Sw.JPanel(new Awt.FlowLayout(Awt.FlowLayout.RIGHT, 8, 0));
     actions.add(bGo); actions.add(bApply);
-    var stepHead = new Sw.JPanel(new Awt.BorderLayout(4, 2));
-    stepHead.add(detail, Awt.BorderLayout.CENTER);
-    stepHead.add(actions, Awt.BorderLayout.EAST);
-    stepHead.add(status, Awt.BorderLayout.SOUTH);
-    var stepPanel = new Sw.JPanel(new Awt.BorderLayout());
-    stepPanel.add(stepHead, Awt.BorderLayout.NORTH);
+    var foot = new Sw.JPanel(new Awt.BorderLayout(8, 0));
+    foot.add(status, Awt.BorderLayout.CENTER);
+    foot.add(actions, Awt.BorderLayout.EAST);
+    p.add(foot, Awt.BorderLayout.SOUTH);
+    // what the selected cheat code changes, below the list: only there once one is selected
+    var stepPanel = new Sw.JPanel(new Awt.BorderLayout(0, 6));
+    stepPanel.setBorder(Sw.BorderFactory.createEmptyBorder(8, 0, 0, 0));
+    stepPanel.add(detail, Awt.BorderLayout.NORTH);
     stepPanel.add(new Sw.JScrollPane(stepTable), Awt.BorderLayout.CENTER);
+    stepPanel.setVisible(false);
     var vsplit = new Sw.JSplitPane(Sw.JSplitPane.VERTICAL_SPLIT, new Sw.JScrollPane(codeTable), stepPanel);
+    vsplit.setBorder(null);
     vsplit.setResizeWeight(0.6);
     p.add(vsplit, Awt.BorderLayout.CENTER);
 
+    function showSel() {
+      var on = !!state.sel;
+      bGo.setEnabled(on);
+      bApply.setEnabled(on && h.applyEnabled !== false);
+      if (on !== stepPanel.isVisible()) {
+        stepPanel.setVisible(on);
+        if (on) vsplit.setDividerLocation(Math.round(vsplit.getHeight() * 0.6));
+        vsplit.revalidate();
+      }
+    }
+    showSel();
 
     function filterView() {
       var mode = show.getSelectedIndex(), sh = sheetBox.getSelectedItem(), q = String(search.getText() || "").toLowerCase();
       state.view = state.codes.filter(function (x) {
         if (mode === 0 && x.status === "bad") return false;
-        if (sh && String(sh) !== "All sheets" && x.code.sheet !== String(sh)) return false;
+        if (sh && String(sh) !== ALL_SHEETS && x.code.sheet !== String(sh)) return false;
         if (q && (x.code.desc + " " + x.code.sheet + " " + x.results.map(function (r) { return r.fname + " " + r.step.comment; }).join(" ")).toLowerCase().indexOf(q) < 0) return false;
         return true;
       });
       codeModel.fireTableDataChanged();
-      state.sel = null; stepModel.fireTableDataChanged(); detail.setText(" ");
+      state.sel = null; stepModel.fireTableDataChanged(); detail.setText(" "); showSel();
     }
     function recheck(keepSel) {
       if (!state.ix) return;
@@ -448,7 +487,7 @@
       var n = state.codes.filter(function (x) { return x.status !== "bad"; }).length;
       info.setText("<html><b>" + state.ix.ecu + "  CAFD_" + state.ix.cid + "_" + state.ix.ver + "</b>: " + state.codes.length +
                    " cheat sheet entries, " + n + " fit this version</html>");
-      var sheets = ["All sheets"];
+      var sheets = [ALL_SHEETS];
       state.codes.forEach(function (x) { if (sheets.indexOf(x.code.sheet) < 0) sheets.push(x.code.sheet); });
       var cur = sheetBox.getSelectedItem();
       sheetBox.setModel(new Sw.DefaultComboBoxModel(Java.to(sheets, "java.lang.Object[]")));
@@ -460,7 +499,7 @@
       state.tree = tree;
       status.setText(" ");
       state.ix = tree ? indexCaf(tree) : null;
-      if (!state.ix) { info.setText("Load an NCD (or CAF) in the FDL editor on the left."); state.codes = []; filterView(); return; }
+      if (!state.ix) { info.setText(NO_NCD); state.codes = []; filterView(); return; }
       if (sheetsByCafd === null) loadSheets();
       recheck(false);
     }
@@ -470,10 +509,13 @@
       state.sel = i >= 0 ? state.view[i] : null;
       stepModel.fireTableDataChanged();
       detail.setText(state.sel ? "<html><b>" + state.sel.code.desc + "</b>  (" + state.sel.code.sheet + ", " + state.sel.code.kind + ")</html>" : " ");
+      showSel();
     });
     show.addActionListener(function () { filterView(); });
     sheetBox.addActionListener(function () { filterView(); });
-    search.addActionListener(function () { filterView(); });
+    search.getDocument().addDocumentListener(new Sw.event.DocumentListener({
+      insertUpdate: function () { filterView(); }, removeUpdate: function () { filterView(); }, changedUpdate: function () {}
+    }));
     refresh.addActionListener(function () { if (sheetsByCafd !== null) loadSheets(); ui.reload(); });
     bGo.addActionListener(function () {
       if (!state.sel) { status.setText("Pick an entry first."); return; }
@@ -503,6 +545,11 @@
   // ------------------------------------------------------------------ window = FDL Editor + pane
   var split = null, lastCaf = null;
 
+  // A share of the width only means something once the window has given the split its size
+  function divide(share) {
+    Sw.SwingUtilities.invokeLater(function () { if (split.getWidth() > 0) split.setDividerLocation(share); else Sw.SwingUtilities.invokeLater(function () { split.setDividerLocation(share); }); });
+  }
+
   // Puts the cheat code pane to the right of E-Sys's FDL editor view (which stays E-Sys's own object, inside our split).
   function wrap(view) {
     if (!ui) {
@@ -513,6 +560,7 @@
       split = new Sw.JSplitPane(Sw.JSplitPane.HORIZONTAL_SPLIT);
       split.setResizeWeight(0.62);
       split.setRightComponent(ui.pane.panel);
+      split.setBorder(null);
       split.putClientProperty("ocmCheatSheet", java.lang.Boolean.TRUE);
     }
     var frame = h.esysFrame();
@@ -523,7 +571,7 @@
       split.setLeftComponent(inner);
       inner.setVisible(true);
       curField.set(frame, split);
-      split.setDividerLocation(0.62);
+      divide(0.62);
     }
     split.setVisible(true);
     lastCaf = null;
@@ -574,6 +622,7 @@
       split = new Sw.JSplitPane(Sw.JSplitPane.HORIZONTAL_SPLIT);
       split.setResizeWeight(0.6);
       split.setRightComponent(ui.pane.panel);
+      split.setBorder(null);
       split.putClientProperty("ocmCheatSheet", java.lang.Boolean.TRUE);
     }
     if (view !== split) {
@@ -583,7 +632,7 @@
       split.setLeftComponent(inner);
       inner.setVisible(true);
       curField.set(frame, split);
-      split.setDividerLocation(0.6);
+      divide(0.6);
     }
     split.setVisible(true);   // E-Sys hides the view it switches away from (EsysFrame.setCurrentViewVisible)
     h.selectOurBar();
@@ -617,41 +666,5 @@
     }
   }
 
-  // ------------------------------------------------------------------ for the OpenLauncher app (esys/engine/fdl.js)
-  // The same checks and the same Apply as the pane, for the NCD open in E-Sys's FDL editor.
-  function stepInfo(r) {
-    return { fname: r.fname, status: r.status, current: String(r.current || ""), target: String(r.target || ""),
-             comment: r.step.comment ? String(r.step.comment) : "", addr: r.step.addr, start: r.step.start, end: r.step.end };
-  }
-  function apiCodes(tree) {
-    if (sheetsByCafd === null) loadSheets();
-    var ix = indexCaf(tree), list = sheetsByCafd[ix.cid] || [];
-    return { cafd: ix.cid, version: ix.ver, ecu: ix.ecu, applyEnabled: h.applyEnabled !== false,
-             applyOffReason: h.applyEnabled === false ? String(h.applyOffReason || "") : null,
-             codes: list.map(function (code, i) {
-               var c = checkCode(ix, code);
-               return { index: i, desc: String(code.desc || ""), author: String(code.author || ""), sheet: String(code.sheet || ""),
-                        status: c.status, steps: c.results.map(stepInfo) };
-             }) };
-  }
-  function apiApply(tree, index, desc) {
-    if (h.applyEnabled === false) throw String(h.applyOffReason || "Apply is off on this E-Sys version");
-    if (sheetsByCafd === null) loadSheets();
-    var ix = indexCaf(tree), code = (sheetsByCafd[ix.cid] || [])[index];
-    if (!code || String(code.desc) !== String(desc)) throw "The cheat codes changed; look again";
-    var c = checkCode(ix, code), done = 0, skipped = [], errs = [];
-    c.results.forEach(function (r) {
-      if (r.status === "ok" || r.status === "custom") {
-        try { if (r.status === "ok") applyStep(tree, r); else applyCustom(tree, r); done++; }
-        catch (e) { errs.push(r.fname + ": " + e); }
-      } else if (r.status !== "set") skipped.push(r.fname || r.step.addr + "/" + r.step.start);
-    });
-    log("Cheat codes (app): applied '" + code.desc + "' (" + code.sheet + "): " + done + " value(s)" +
-        (skipped.length ? ", skipped " + skipped.join(", ") : "") + (errs.length ? ", errors " + errs.join("; ") : ""));
-    if (ui) { try { ui.pane.recheck(true); } catch (eR) {} }
-    return { done: done, skipped: skipped, errors: errs };
-  }
-
-  return { open: open, tick: tick, view: function () { return split; },
-           codes: apiCodes, apply: apiApply, reload: function () { sheetsByCafd = null; } };   // view: for the section's selection mark
+  return { open: open, tick: tick, view: function () { return split; } };   // view: for the section's selection mark
 });

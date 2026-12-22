@@ -88,7 +88,7 @@
     }
     var t = d.types[st.tk];
     if (!st.tk) items.push({ level: "warn", text: "No type key in the FA." });
-    else if (!t) items.push({ level: "bad", text: "Type key " + st.tk + " isn't in Open CAFD Map's tables (" +
+    else if (!t) items.push({ level: "bad", text: "Type key " + st.tk + " isn't in OpenLauncher's tables (" +
                                              "not a known BMW type key, or newer than the tables: Check for updates)." });
     else {
       items.push({ level: "ok", text: "Type key " + st.tk + ": " + describe(t) + (t.main.length ? "  (main series " + t.main.join(", ") + ")" : "") });
@@ -321,7 +321,7 @@
 
     // --- top: source, type key, build date, I-step
     var top = new Sw.JPanel(new Awt.GridBagLayout());
-    top.setBorder(Sw.BorderFactory.createTitledBorder("FA / VO Helper (Open CAFD Map)"));
+    top.setBorder(Sw.BorderFactory.createTitledBorder("FA / VO Helper"));
     var src = new Sw.JLabel("No FA yet: read E-Sys's FA (Coding > Vehicle order) or open an FA file.");
     var bRead = new Sw.JButton("Read from E-Sys"), bOpen = new Sw.JButton("Open FA file...");
     var tkBox = new Sw.JComboBox(); tkBox.setEditable(true); tkBox.setPrototypeDisplayValue("8888  G20 · 330i xDrive · SEDAN · USA · AWD · B46 ·····");
@@ -495,7 +495,7 @@
       tkBox.setSelectedItem(S.st.tk + (t ? "  " + describe(t) : ""));
       dateField.setText(S.st.tc);
       src.setText("<html><b>" + esc(label) + "</b>  main series " + esc(S.st.series || "?") + "</html>");
-      tkInfo.setText(t ? describe(t) + "   ·   " + (t.sources.indexOf("I") >= 0 ? "option list from Open CAFD Map's tables" : "KIS class lists only") : " ");
+      tkInfo.setText(t ? describe(t) + "   ·   " + (t.sources.indexOf("I") >= 0 ? "option list from OpenLauncher's tables" : "KIS class lists only") : " ");
       [bCafd, bSave, bRevert].forEach(function (b) { b.setEnabled(true); });
       bApply.setEnabled(false);
       psdzHtml = "";
@@ -555,7 +555,7 @@
       if (loading || !S.st) return;
       current();
       var t = tables().types[S.st.tk];
-      tkInfo.setText(t ? describe(t) + "   ·   " + (t.sources.indexOf("I") >= 0 ? "option list from Open CAFD Map's tables" : "KIS class lists only") : "Type key not in the tables");
+      tkInfo.setText(t ? describe(t) + "   ·   " + (t.sources.indexOf("I") >= 0 ? "option list from OpenLauncher's tables" : "KIS class lists only") : "Type key not in the tables");
       changed();
     });
     dateField.getDocument().addDocumentListener(new Sw.event.DocumentListener({
@@ -673,7 +673,7 @@
     });
 
     try { tables(); } catch (e) {
-      status.setText("Open CAFD Map's FA tables are missing (" + DATA + "): use Check for updates in OpenLauncher.");
+      status.setText("OpenLauncher's FA tables are missing (" + DATA + "): use Check for updates in OpenLauncher.");
       log("FA Helper: tables not loaded: " + e);
     }
     render();

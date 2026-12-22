@@ -1033,7 +1033,6 @@
     }}));
   }
 
-  var SHARED = {};   // what tools.js shares between its parts (shared.cheat: esys/cheatsheet.js)
   // OpenLauncher section in E-Sys's navigation bar (esys/tools.js). Optional: any problem only disables the tools.
   var tools = null;
   try {
@@ -1041,7 +1040,7 @@
     if (toolsFile.exists() && feature("tools")) {
       tools = load(toolsFile.getPath())({
         log: log, defDir: DEF_DIR, runtimeDir: RUNTIME_DIR, python: PYTHON, tools: TOOLS,
-        logDir: LOG_FILE.getParentFile(), loadXmlDef: loadXmlDef, cacheLabels: cacheLabels, shared: SHARED,
+        logDir: LOG_FILE.getParentFile(), loadXmlDef: loadXmlDef, cacheLabels: cacheLabels,
         findDef: function (cid, ver) { var v = String(ver).split("_"); return findXmlDefFile(cid, v[0], v[1], v[2]); }
       });
       System.getProperties().put("ocm.toolsObj", tools);   // test hook (headless tests)

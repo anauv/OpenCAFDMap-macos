@@ -271,7 +271,7 @@
 
     // --- top: file pickers + buttons (E-Sys Plus style)
     var top = new Sw.JPanel(new Awt.GridBagLayout());
-    top.setBorder(Sw.BorderFactory.createTitledBorder("Compare Net Coding Data (Open CAFD Map)"));
+    top.setBorder(Sw.BorderFactory.createTitledBorder("Compare NCD files"));
     var f1 = new Sw.JTextField(), f2 = new Sw.JTextField();
     var GBC = Awt.GridBagConstraints;
     function gbc(x, y, wx, fill) {
@@ -497,7 +497,6 @@
       applyOffReason: "Apply is off on E-Sys " + (ESYS_VER || "(unknown version)") + ": OpenLauncher wasn't tested with " +
                       "this version. Tick \"Try anyway\" in OpenLauncher and restart E-Sys to use it."
     });
-    if (api.shared) api.shared.cheat = cheat;
   } catch (eC) {
     log("Cheat Sheet window not loaded: " + eC);
   }
@@ -630,7 +629,7 @@
     p.setBackground(bg);
     p.setOpaque(true);
     p.add(Sw.Box.createVerticalStrut(6));
-    p.add(toolButton("compare", "Compare NCD", compareIcon(32), "Compare two NCD files side by side (Open CAFD Map)",
+    p.add(toolButton("compare", "Compare NCD", compareIcon(32), "Compare two NCD files side by side",
                      function () { openTool("compare", buildCompareView); }));
     // cheat codes: no button, the pane is part of E-Sys's FDL-Editor (esys/cheatsheet.js)
     if (api.cacheLabels) {

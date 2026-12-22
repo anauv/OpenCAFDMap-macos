@@ -1,0 +1,29 @@
+/* OpenLauncher: the modules E-Sys builds with JavaFX (KDS, Anflash, ...) in the same colours as the rest of the window.
+   Added by esys/look.js, which sets the -ol- colours on the scene's root for light or dark. */
+.root {
+    -fx-base: -ol-control; -fx-background: -ol-window; -fx-control-inner-background: -ol-field;
+    -fx-control-inner-background-alt: -ol-field; -fx-accent: -ol-accent; -fx-focus-color: -ol-accent; -fx-selection-bar: -ol-accent; -fx-selection-bar-non-focused: -ol-control; -fx-faint-focus-color: transparent;
+    -fx-text-base-color: -ol-text; -fx-text-background-color: -ol-text; -fx-text-inner-color: -ol-text; -fx-box-border: -ol-line;
+    -fx-background-color: -ol-window; -fx-font-family: "Helvetica Neue"; -fx-font-size: 13px;
+}
+.label { -fx-text-fill: -ol-text; }
+.button, .toggle-button, .choice-box, .combo-box-base { -fx-background-color: -ol-control; -fx-background-insets: 0; -fx-background-radius: 6; -fx-text-fill: -ol-text; }
+.button:hover, .toggle-button:hover { -fx-background-color: -ol-hover; }
+.text-field, .text-area, .list-view, .tree-view, .table-view, .tree-table-view { -fx-background-color: -ol-line, -ol-field; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5; }
+.text-area .content, .text-area .viewport { -fx-background-color: transparent; }
+.scroll-pane, .scroll-pane > .viewport, .split-pane { -fx-background-color: -ol-window; -fx-border-width: 0; }
+.split-pane > .split-pane-divider { -fx-background-color: -ol-line; -fx-padding: 0 0.5 0 0.5; }
+.titled-pane > .title { -fx-background-color: transparent; -fx-padding: 8 6 6 6; }
+.titled-pane > .title > .text { -fx-fill: -ol-dim; -fx-font-weight: bold; }
+.titled-pane > *.content { -fx-background-color: -ol-window; -fx-border-color: transparent; }
+.tab-pane > .tab-header-area { -fx-padding: 4 0 0 6; }
+.tab-pane > .tab-header-area > .tab-header-background { -fx-background-color: transparent, -ol-line, -ol-window; -fx-background-insets: 0, 0, 0 0 1 0; }
+.tab { -fx-background-color: transparent; -fx-padding: 5 10 5 10; }
+.tab:selected { -fx-background-color: -ol-accent, -ol-window; -fx-background-insets: 0, 0 0 2 0; }
+.tab .tab-label { -fx-text-fill: -ol-text; }
+.tab:selected .focus-indicator { -fx-border-color: transparent; }
+.table-view .column-header, .table-view .filler, .table-view .column-header-background, .tree-table-view .column-header, .tree-table-view .filler { -fx-background-color: -ol-line, -ol-window; -fx-background-insets: 0, 0 0 1 0; }
+.scroll-bar { -fx-background-color: transparent; }
+.scroll-bar .thumb { -fx-background-color: -ol-hover; -fx-background-radius: 5; -fx-background-insets: 2; }
+.scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-background-color: transparent; -fx-padding: 0 4 0 4; }
+.scroll-bar .increment-arrow, .scroll-bar .decrement-arrow { -fx-padding: 0; -fx-shape: ""; }

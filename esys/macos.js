@@ -9,7 +9,11 @@
 //    JFileChooser. When one opens, it's moved out of sight and macOS's own open/save panel (java.awt.FileDialog) is
 //    shown instead, with the chooser's folder, file name, filter and mode; the result goes back into the chooser
 //    (approveSelection / cancelSelection), so E-Sys continues exactly as if its own dialog had been used.
-// 3. Modern look (-Docm.mac.theme=light|dark, Settings > Modern look): FlatLaf's macOS theme for E-Sys's Swing UI.
+// 3. Modern look (-Docm.mac.theme=light|dark, Settings > Modern look): FlatLaf's macOS theme for E-Sys's Swing UI,
+//    and esys/look.js for what E-Sys draws itself (icons, sidebar, frames, fixed colours).
+// 4. The menu bar and JavaFX. Modules such as the Anflash-Editor load on JavaFX's thread, which on a Mac is the main
+//    thread. If E-Sys changes its menus at that moment, the two wait for each other and E-Sys freezes for good. E-Sys's
+//    menu bar now first lets JavaFX finish what it's doing.
 // 1 and 2 work through one EventQueue pushed in front of AWT's.
 (function () {
   var System = java.lang.System;
@@ -40,82 +44,61 @@
       UIM.setLookAndFeel(laf);
       var put = function (k, v) { UIM.put(k, v); };
       put("Component.arc", 8); put("Button.arc", 8); put("TextComponent.arc", 6); put("ProgressBar.arc", 6);
-      put("Component.focusWidth", 1); put("Component.innerFocusWidth", 0);
+      put("Component.focusWidth", 1); put("Button.margin", new Ins(3, 7, 3, 7)); put("Component.innerFocusWidth", 0);
       put("ScrollBar.showButtons", false); put("ScrollBar.width", 10); put("ScrollBar.thumbArc", 999);
       put("ScrollBar.thumbInsets", new Ins(2, 2, 2, 2)); put("ScrollPane.smoothScrolling", true);
-      put("Tree.rowHeight", 22); put("Table.rowHeight", 24); put("List.cellMargins", new Ins(3, 8, 3, 8));
+      put("Tree.rowHeight", 22); put("Table.rowHeight", 24); put("List.cellMargins", new Ins(3, 7, 3, 7));
       put("Table.showHorizontalLines", true); put("Table.showVerticalLines", false);
       put("Table.intercellSpacing", new java.awt.Dimension(0, 1)); put("TableHeader.height", 26);
       put("TabbedPane.showTabSeparators", false); put("TabbedPane.tabHeight", 30); put("TabbedPane.tabSelectionHeight", 2);
+      if (THEME === "dark") {            // fields a little clearer than the theme has them
+        put("Component.borderColor", new javax.swing.plaf.ColorUIResource(0x48484A));
+        put("TextField.inactiveBackground", new javax.swing.plaf.ColorUIResource(0x252527));
+      }
       put("SplitPane.dividerSize", 6); put("SplitPaneDivider.style", "plain");
       put("TitlePane.unifiedBackground", true); put("ToolBar.borderMargins", new Ins(4, 6, 4, 6));
       put("OptionPane.showIcon", true); put("OptionPane.buttonMinimumWidth", 80);
-      sidebarLook(THEME === "dark");
+      var here = new java.io.File(String(System.getProperty("ocm.agent"))).getParentFile();
+      load(new java.io.File(here, "look.js").getPath())({ dark: THEME === "dark", note: note, dir: here });
       note("macOS: modern look (" + THEME + ")");
     } catch (eTheme) {
       note("macOS: modern look not active: " + eTheme);
     }
   }
 
-  // E-Sys's navigation bar (com.bmw.esys.gui.outlookbar): its grey comes from the static OutlookView.COLOR_BACK, set
-  // here to a sidebar colour before E-Sys builds its window; the section buttons become flat, left-aligned sidebar
-  // headers (a light pass on a timer, as E-Sys adds and rebuilds them).
-  function sidebarLook(dark) {
-    var Color = java.awt.Color;
-    var side = dark ? new Color(0x2C, 0x2C, 0x2E) : new Color(0xE9, 0xE9, 0xEB);
-    try {
-      var cls = java.lang.Class.forName("com.bmw.esys.gui.outlookbar.OutlookView");
-      var f = cls.getDeclaredField("COLOR_BACK");
-      var uf = Java.type("sun.misc.Unsafe").class.getDeclaredField("theUnsafe");
-      uf.setAccessible(true);
-      var U = uf.get(null);
-      U.putObject(U.staticFieldBase(f), U.staticFieldOffset(f), side);
-    } catch (eBack) {
-      note("macOS: navigation bar colour not set: " + eBack);
+  // ---------------------------------------------------------------- 4. the menu bar and JavaFX
+  // Menubar looks up the menu in its map right before every change, without holding any lock: the moment to wait.
+  function menuGuard() {
+    var Latch = java.util.concurrent.CountDownLatch, Fx = Java.type("javafx.application.Platform");
+    function letFxFinish() {
+      if (!java.awt.EventQueue.isDispatchThread() || java.lang.Thread.holdsLock(guarded.getTreeLock())) return;
+      var done = new Latch(1);
+      Fx.runLater(function () { done.countDown(); });
+      done.await(2, java.util.concurrent.TimeUnit.SECONDS);     // never longer: then it's as it was without this
     }
-    var header = dark ? new Color(0x3A, 0x3A, 0x3C) : new Color(0xDC, 0xDC, 0xDF);
-    var bold = null;
-    function style(c) {
-      if (!(c instanceof java.awt.Container)) return;
-      var n = String(c.getClass().getName());
-      if (n === "com.bmw.esys.gui.outlookbar.JOutlookBar") {
-        c.setBackground(side);
-        var parts = c.getComponents();
-        for (var i = 0; i < parts.length; i++) {
-          if (parts[i] instanceof javax.swing.JScrollPane) {   // the open section's module list
-            parts[i].setBorder(javax.swing.BorderFactory.createEmptyBorder(4, 0, 4, 0));
-            parts[i].getViewport().setBackground(side);
-            continue;
-          }
-          if (!(parts[i] instanceof javax.swing.JPanel)) continue;
-          parts[i].setBackground(side);
-          var btns = parts[i].getComponents();
-          for (var j = 0; j < btns.length; j++) {
-            var b = btns[j];
-            if (!(b instanceof javax.swing.JButton) || b.getClientProperty("ocm.styled")) continue;
-            if (!bold) bold = b.getFont().deriveFont(java.awt.Font.BOLD);
-            b.putClientProperty("ocm.styled", true);
-            b.setBorder(javax.swing.UIManager.getBorder("Button.border"));   // E-Sys's own frame -> FlatLaf's
-            b.putClientProperty("FlatLaf.style", "arc: 8; borderWidth: 0; focusWidth: 0; innerFocusWidth: 0; margin: 5,10,5,10");
-            b.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
-            b.setFont(bold);
-            b.setBackground(header);
-          }
-        }
-        return;
-      }
-      var kids = c.getComponents();
-      for (var k = 0; k < kids.length; k++) style(kids[k]);
-    }
-    var t = new javax.swing.Timer(1500, function () {
+    var guarded = null;
+    var t = new javax.swing.Timer(300, function () {
       try {
-        var wins = java.awt.Window.getWindows();
-        for (var i = 0; i < wins.length; i++) if (wins[i] instanceof javax.swing.JFrame) style(wins[i].getContentPane());
-      } catch (x) {}
+        var fr = java.awt.Frame.getFrames();
+        for (var i = 0; i < fr.length; i++) {
+          var bar = fr[i] instanceof javax.swing.JFrame && fr[i].getRootPane() ? fr[i].getJMenuBar() : null;
+          if (!bar || String(bar.getClass().getName()) !== "com.bmw.esys.gui.control.programframe.Menubar") continue;
+          var f = bar.getClass().getDeclaredField("actionarrayMapping");
+          f.setAccessible(true);
+          var GuardedMap = Java.extend(java.util.HashMap), own = f.get(bar);
+          if (!own) return;                                     // E-Sys is still building it: next time
+          t.stop();
+          guarded = bar;
+          var map = new GuardedMap(own) { get: function (k) { try { letFxFinish(); } catch (e) {} return own.get(k); } };
+          f.set(bar, map);
+          note("macOS: menu bar waits for JavaFX");
+          return;
+        }
+      } catch (e) { t.stop(); note("macOS: menu bar guard not active: " + e); }
     });
-    t.setInitialDelay(500);
     t.start();
   }
+  if (String(System.getProperty("apple.laf.useScreenMenuBar")) === "true") menuGuard();
 
   // ---------------------------------------------------------------- 1. right-click menus
   function popupRelease(e) {
