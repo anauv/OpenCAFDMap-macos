@@ -79,8 +79,8 @@ OpenLauncher has three pages: **E-Sys**, **Cheat codes** and **Settings**.
    its full definition built in the background within seconds. That definition is kept per CAFD version
    (`~/Library/Application Support/OpenLauncher/app/workspace/definitions`), so the next time that CAFD opens
    with names straight away. Definition updates rebuild the kept ones with the new names.
-   Switch on **Names ready** for a psdzdata to have the names of all its CAFDs made ahead of time, so they're there the
-   first time too. See [Names ready](#names-ready).
+   With **Names ready** on for a psdzdata, the names of all its CAFDs are made ahead of time, so they're there the first
+   time too. See [Names ready](#names-ready).
 
 **Cheat codes** shows every code in your cheat code folder, `~/Library/Application Support/OpenLauncher/Cheat codes`:
 plain FDL cheat sheets (`.xml`), nothing built in. The first time, the community sheets are copied there (new ones
@@ -103,8 +103,8 @@ Your own names go in `my_names.tsv` in the workspace; press **Apply names** and 
 
 ### Names ready
 
-Each psdzdata in the list has its own **Names ready** switch: OpenLauncher then makes the names of all CAFDs in that
-psdzdata, in the background and with low priority. For 7,179 CAFDs that took about 6 minutes on a Mac with 15 cores, and
+Each psdzdata in the list has its own **Names ready** switch, on for every psdzdata you add: OpenLauncher then makes the
+names of all CAFDs in that psdzdata, in the background and with low priority. For 7,179 CAFDs that took about 6 minutes on a Mac with 15 cores, and
 133 MB. The list shows how far it is; you can use E-Sys meanwhile, and close OpenLauncher.
 
 - They're kept in that psdzdata's own folder (`OpenLauncher.nosync`), as the option codes in the names come from the

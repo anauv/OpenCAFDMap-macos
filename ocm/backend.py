@@ -126,6 +126,17 @@ def launch(cfg):
     return {"pid": pr.pid, "text": f"{e['name']} is running with {p['name']}."}
 
 
+def names_ready(cfg, added):
+    """Newly added psdzdata starts with Names ready on; the window then has them made (labels --start)."""
+    import label_cache as L
+    for path in added:
+        try:
+            L.set_on(L.for_psdz(path, cfg), True)
+            say("The names of its CAFDs are made in the background.")
+        except L.Failed as e:
+            say(str(e))
+
+
 def labels(cfg, option="", path=None):
     """Labels for every CAFD ahead of time (label_cache.py), per psdzdata. --on/--off/--delete PATH, or --start: what is
     new or changed for every psdzdata that is on."""
@@ -181,9 +192,11 @@ def main(argv):
                 names = [installs.esys_entry(a)["name"] for a in added]
             else:
                 store = args[args.index("--to") + 1] if "--to" in args else None
+                listed = {os.path.realpath(p) for p in cfg.get("psdz_dirs") or []}
                 added = installs.import_psdz(cfg, args[0], out=say, store=store)
                 cfg["psdzdata_dir"] = added[0]
                 names = [installs.psdz_entry(a)["name"] for a in added]
+                names_ready(cfg, [a for a in added if os.path.realpath(a) not in listed])
         except installs.ImportFailed as e:
             raise SystemExit(str(e))
         config.save(cfg)

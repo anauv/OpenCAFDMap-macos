@@ -119,6 +119,28 @@ class PerPsdzdata(Case):
         L.turn_off(self.B)
         self.assertEqual((L.is_on(self.P), L.is_on(self.B)), (True, False))
 
+    def add(self, P):
+        import backend
+        with mock.patch("installs.import_psdz", return_value=[P.psdzdata]), mock.patch.object(L.config, "save"), \
+                mock.patch.object(backend, "state", return_value={}), mock.patch.object(backend, "say") as say, \
+                mock.patch("installs.psdz_entry", return_value={"name": "PSdZData"}):
+            backend.main(["add-psdz", P.psdzdata])
+        return [c.args[0] for c in say.call_args_list]
+
+    def test_on_for_psdzdata_you_add(self):
+        self.assertIn("in the background", self.add(self.B)[0])
+        self.assertEqual((L.is_on(self.P), L.is_on(self.B)), (False, True))
+
+    def test_adding_it_again_leaves_the_switch_alone(self):
+        self.cfg["psdz_dirs"] = [self.B.psdzdata]
+        self.assertEqual(self.add(self.B), [])
+        self.assertFalse(L.is_on(self.B))
+
+    def test_adding_works_when_its_folder_cant_be_written_to(self):
+        os.chmod(self.B.psdzdata, 0o555)
+        self.addCleanup(os.chmod, self.B.psdzdata, 0o755)
+        self.assertIn("can't save the names", self.add(self.B)[0])
+
     def test_off_keeps_what_is_ready(self):
         self.made(A1, B1)
         L.turn_off(self.P)
