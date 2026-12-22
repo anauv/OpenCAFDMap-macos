@@ -6,7 +6,7 @@
 // 2. Sidebar. E-Sys's navigation bar (com.bmw.esys.gui.outlookbar) is hidden and a Mac-style source list takes its place.
 //    A row presses E-Sys's own (hidden) button, and the row E-Sys marks as open is the one that's highlighted.
 // 3. A clean-up of everything E-Sys draws itself: etched and bevelled frames become hairlines, fields and labels with
-//    fixed Windows colours get colours that fit the theme. Modules E-Sys builds with JavaFX get esys/look-fx.css.
+//    fixed Windows colours get colours that fit the theme, and what can be dragged gets a visible bar. Modules E-Sys builds with JavaFX get esys/look-fx.css.
 (function (h) {
   var Sw = javax.swing, Awt = java.awt, Color = Awt.Color, UIM = Sw.UIManager;
   var dark = h.dark, note = h.note;
@@ -519,6 +519,38 @@
     side.setPreferredSize(new Awt.Dimension(need, side.getPreferredSize().height));
     split.revalidate();
   }
+  // The strip between two parts of a window that can be dragged: a bar with a grip in the middle, blue under the pointer.
+  // E-Sys draws nothing there, so only the pointer changing showed that it can be moved.
+  var BAR = 9, bar = { fill: rgb(0x3A3A3F, 0xDEDEE3), over: rgb(0x46464C, 0xD0D0D7), grip: rgb(0xA6A6AD, 0x7C7C84), held: null };
+  var barBorder = new (Java.extend(Sw.border.AbstractBorder))({
+    paintBorder: function (d, g0, x, y, w, hh) {
+      var split = d.getParent(), g = g0.create();
+      try {
+        var tall = split.getOrientation() === Sw.JSplitPane.HORIZONTAL_SPLIT, on = split.isEnabled(), over = on && (bar.held ? bar.held === d : d.isMouseOver());
+        g.setRenderingHint(Awt.RenderingHints.KEY_ANTIALIASING, Awt.RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(over ? bar.over : bar.fill);
+        g.fillRect(x, y, w, hh);
+        if (!on) return;                                    // can't be moved: no grip
+        var len = Math.min(44, (tall ? hh : w) / 3), th = 3;
+        g.setColor(over ? C.accent : bar.grip);
+        g.fill(tall ? new Round(x + (w - th) / 2, y + (hh - len) / 2, th, len, th, th) : new Round(x + (w - len) / 2, y + (hh - th) / 2, len, th, th, th));
+      } finally { g.dispose(); }
+    }
+  });
+  var barMouse = new (Java.extend(Awt.event.MouseAdapter))({
+    mouseEntered: function (e) { e.getComponent().repaint(); },
+    mouseExited: function (e) { e.getComponent().repaint(); },
+    mousePressed: function (e) { bar.held = e.getComponent(); e.getComponent().repaint(); },
+    mouseReleased: function (e) { bar.held = null; e.getComponent().repaint(); }
+  });
+  function fixDivider(split) {
+    var ui = split.getUI(), d = ui.getDivider ? ui.getDivider() : null;
+    if (!d || split.getDividerSize() < 2) return;           // the line next to the sidebar, and a folded pane
+    if (split.getDividerSize() !== BAR) split.setDividerSize(BAR);
+    if (d.getBorder() === barBorder) return;
+    d.setBorder(barBorder);
+    d.addMouseListener(barMouse);
+  }
   function fixText(c) {              // fixed dark greys inside HTML labels (the status bar)
     var t = c.getText();
     if (dark && t && /<font color="#4C4646">/i.test(String(t))) c.setText(String(t).replace(/<font color="#4C4646">/ig, '<font color="#98989D">'));
@@ -627,7 +659,8 @@
     panel.putClientProperty("ocm.fx", scene);
     if (!fxStyle) fxStyle = "-ol-window: " + css(UIM.getColor("Panel.background")) + "; -ol-control: " + css(UIM.getColor("Button.background")) +
         "; -ol-field: " + css(UIM.getColor("TextArea.background")) + "; -ol-hover: " + css(rgb(0x6A6A6E, 0xD0D0D4)) + "; -ol-line: " + css(C.hairline) +
-        "; -ol-text: " + css(C.text) + "; -ol-dim: " + css(C.dim) + "; -ol-accent: " + css(C.accent) + ";";
+        "; -ol-text: " + css(C.text) + "; -ol-dim: " + css(C.dim) + "; -ol-accent: " + css(C.accent) +
+        "; -ol-bar: " + css(bar.fill) + "; -ol-bar-over: " + css(bar.over) + "; -ol-grip: " + css(bar.grip) + ";";
     Java.type("javafx.application.Platform").runLater(function () {
       try {
         scene.getStylesheets().add(new java.io.File(h.dir, "look-fx.css").toURI().toString());
@@ -652,6 +685,7 @@
       }
     }
     if (isA(c, "com.bmw.esys.gui.AbstractView$FixedSplitPane")) fixSide(c);
+    if (c instanceof Sw.JSplitPane) fixDivider(c);
     if (FxPanel && c instanceof FxPanel) { fixFx(c); return; }
     if (c instanceof Sw.JComponent && c.getClientProperty("ocm.sidebar") !== null) return;   // ours, and E-Sys's hidden bar
     if (c instanceof Awt.Container) { var k = c.getComponents(); for (var i = 0; i < k.length; i++) visit(k[i]); }

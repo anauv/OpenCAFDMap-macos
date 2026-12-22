@@ -129,6 +129,7 @@ Your own names go in `my_names.tsv` in the workspace; press **Apply names** and 
   `~/Esys`, E-Sys's own folder for personal settings. **Open in Editor** opens the log you clicked.
 - The Log-Viewer and the File-Explorer open files in the Mac's text editor and default browser, unless you set others in
   E-Sys's Options.
+- What you can drag to resize in E-Sys has a visible bar with a grip, blue under the pointer (E-Sys draws nothing there).
 - A Mac-like E-Sys: its menus in the menu bar at the top of the screen, its own icon and name in the Dock, and the
   title bar following light/dark mode.
 - **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started

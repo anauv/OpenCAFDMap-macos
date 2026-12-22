@@ -12,7 +12,11 @@
 .text-field, .text-area, .list-view, .tree-view, .table-view, .tree-table-view { -fx-background-color: -ol-line, -ol-field; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5; }
 .text-area .content, .text-area .viewport { -fx-background-color: transparent; }
 .scroll-pane, .scroll-pane > .viewport, .split-pane { -fx-background-color: -ol-window; -fx-border-width: 0; }
-.split-pane > .split-pane-divider { -fx-background-color: -ol-line; -fx-padding: 0 0.5 0 0.5; }
+.split-pane > .split-pane-divider { -fx-background-color: -ol-bar; -fx-padding: 0 4.5 0 4.5; }
+.split-pane > .split-pane-divider > .horizontal-grabber { -fx-background-color: -ol-grip; -fx-background-insets: 0; -fx-background-radius: 1.5; -fx-padding: 22 1.5 22 1.5; }
+.split-pane > .split-pane-divider > .vertical-grabber { -fx-background-color: -ol-grip; -fx-background-insets: 0; -fx-background-radius: 1.5; -fx-padding: 1.5 22 1.5 22; }
+.split-pane > .split-pane-divider:hover { -fx-background-color: -ol-bar-over; }
+.split-pane > .split-pane-divider:hover > .horizontal-grabber, .split-pane > .split-pane-divider:hover > .vertical-grabber { -fx-background-color: -ol-accent; }
 .titled-pane > .title { -fx-background-color: transparent; -fx-padding: 8 6 6 6; }
 .titled-pane > .title > .text { -fx-fill: -ol-dim; -fx-font-weight: bold; }
 .titled-pane > *.content { -fx-background-color: -ol-window; -fx-border-color: transparent; }

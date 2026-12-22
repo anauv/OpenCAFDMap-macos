@@ -59,7 +59,7 @@
         put("Component.borderColor", new javax.swing.plaf.ColorUIResource(0x48484A));
         put("TextField.inactiveBackground", new javax.swing.plaf.ColorUIResource(0x252527));
       }
-      put("SplitPane.dividerSize", 6); put("SplitPaneDivider.style", "plain");
+      put("SplitPane.dividerSize", 9); put("SplitPaneDivider.style", "plain");
       put("TitlePane.unifiedBackground", true); put("ToolBar.borderMargins", new Ins(4, 6, 4, 6));
       put("OptionPane.showIcon", true); put("OptionPane.buttonMinimumWidth", 80);
       var here = new java.io.File(String(System.getProperty("ocm.agent"))).getParentFile();

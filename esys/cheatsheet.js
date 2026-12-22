@@ -469,6 +469,7 @@
       var on = !!state.sel;
       bGo.setEnabled(on);
       bApply.setEnabled(on && h.applyEnabled !== false);
+      vsplit.getUI().getDivider().setVisible(on);           // nothing to drag while there's nothing below the list
       if (on !== stepPanel.isVisible()) {
         stepPanel.setVisible(on);
         if (on) vsplit.setDividerLocation(Math.round(vsplit.getHeight() * 0.6));
