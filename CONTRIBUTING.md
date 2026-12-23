@@ -32,5 +32,5 @@ this repository.
 ## Releases (maintainer)
 
 Push a tag `v1.2.3` (or `v1.2.3-rc.1` for a preview). `.github/workflows/release.yml` builds the app on a macOS
-runner and publishes `OpenLauncher-macOS.zip` with its SHA-256. OpenLauncher's **Update launcher** follows the
+runner and publishes `OpenLauncher-macOS.zip` (Apple silicon) and `OpenLauncher-macOS-Intel.zip` with their SHA-256. OpenLauncher's **Update launcher** follows the
 newest release of its major version.

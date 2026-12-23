@@ -8,7 +8,10 @@ on:
     branches: [main]
 jobs:
   tests:
-    runs-on: macos-latest
+    strategy:
+      matrix:
+        os: [macos-latest, macos-15-intel]     # Apple silicon and Intel
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,4 +22,4 @@ jobs:
       - name: Regression tests
         run: python -m unittest discover -s tests -v
       - name: Shell scripts
-        run: bash -n macos/build_app.sh
+        run: bash -n macos/build_app.sh && bash -n macos/build_innoextract.sh

@@ -25,6 +25,7 @@ import hashlib
 import io
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -199,7 +200,8 @@ def update(cfg, out=print):
 
 # ------------------------------------------------------------------ launcher (code) updates
 # App releases of this port (APP_REPO), by tag: v1.x.y releases, v1.x.y-rc.N pre-releases (previews). An install
-# follows the newest release of its own major version (CHANNEL). Each release carries OpenLauncher-macOS.zip.
+# follows the newest release of its own major version (CHANNEL). Each release carries OpenLauncher-macOS.zip (Apple
+# silicon) and OpenLauncher-macOS-Intel.zip.
 CHANNEL = 1
 PREVIEW_BRANCH = "preview"
 LEGACY_PREVIEW_BRANCHES = ()
@@ -292,6 +294,11 @@ def release_page(version=None):
     return f"https://github.com/{APP_REPO}/releases/tag/{tag}"
 
 
+def download_name():
+    """The download for this Mac: Python in the app is made for the same kind of Mac as the app."""
+    return "OpenLauncher-macOS-Intel.zip" if platform.machine() == "x86_64" else "OpenLauncher-macOS.zip"
+
+
 def launcher_update(cfg=None, out=print, version=None):
     """macOS: open the release's download page. The new OpenLauncher.app replaces the old one (drag it to
     Applications); settings, workspace and definitions in ~/Library/Application Support/OpenLauncher are kept."""
@@ -301,7 +308,7 @@ def launcher_update(cfg=None, out=print, version=None):
     url = release_page(version)
     import webbrowser
     webbrowser.open(url)
-    out(f"Opened {url}: download OpenLauncher-macOS.zip and replace OpenLauncher.app with the new one.")
+    out(f"Opened {url}: download {download_name()} and replace OpenLauncher.app with the new one.")
     return url
 
 

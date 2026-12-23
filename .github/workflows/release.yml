@@ -1,5 +1,5 @@
 # Push a version tag (v1.2.3, or v1.2.3-rc.1 for a preview) to publish a GitHub Release with
-# OpenLauncher-macOS.zip (Apple silicon), built by macos/build_app.sh, and its SHA-256.
+# OpenLauncher-macOS.zip (Apple silicon) and OpenLauncher-macOS-Intel.zip, built by macos/build_app.sh, and their SHA-256.
 name: release
 on:
   push:
@@ -11,17 +11,20 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Tools to bundle
-        run: brew install innoextract dylibbundler
+      - name: Tools to build with
+        run: command -v cmake || brew install cmake
       - name: Build OpenLauncher.app
         env:
           GH_TOKEN: ${{ github.token }}
-        run: macos/build_app.sh dist "${{ github.ref_name }}"
+        run: |
+          macos/build_app.sh dist/arm64 "${{ github.ref_name }}" arm64
+          macos/build_app.sh dist/intel "${{ github.ref_name }}" x86_64
       - name: Zip
         run: |
           cd dist
-          ditto -c -k --keepParent OpenLauncher.app OpenLauncher-macOS.zip
-          shasum -a 256 OpenLauncher-macOS.zip > OpenLauncher-macOS.zip.sha256
+          ditto -c -k --keepParent arm64/OpenLauncher.app OpenLauncher-macOS.zip
+          ditto -c -k --keepParent intel/OpenLauncher.app OpenLauncher-macOS-Intel.zip
+          for z in *.zip; do shasum -a 256 "$z" > "$z.sha256"; done
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -30,7 +33,8 @@ jobs:
           pre=""; case "$TAG" in *-*) pre="--prerelease" ;; esac
           cat > notes.md <<'NOTES'
           ## Install
-          1. Download **OpenLauncher-macOS.zip** below and unzip it.
+          1. Download **OpenLauncher-macOS.zip** (Apple silicon: M1 and newer) or **OpenLauncher-macOS-Intel.zip**
+             (Intel) below and unzip it.
           2. Move **OpenLauncher.app** to Applications.
           3. The app is not notarized by Apple: the first time, right-click it and choose **Open**
              (or System Settings > Privacy & Security > **Open Anyway**).
@@ -43,5 +47,5 @@ jobs:
           Includes Azul Zulu 11 JRE with JavaFX, python-build-standalone, 7-Zip and innoextract (open source).
           NOTES
           sed -i '' 's/^          //' notes.md
-          gh release create "$TAG" dist/OpenLauncher-macOS.zip dist/OpenLauncher-macOS.zip.sha256 $pre \
+          gh release create "$TAG" dist/*.zip dist/*.sha256 $pre \
             --title "OpenLauncher for macOS $TAG" --notes-file notes.md
