@@ -44,7 +44,8 @@ jobs:
           ~/Library/Application Support/OpenLauncher are kept.
 
           Unofficial macOS port of [Open CAFD Map / OpenLauncher](https://github.com/shamair28/OpenCAFDMap) (MIT).
-          Includes Azul Zulu 11 JRE with JavaFX, python-build-standalone, 7-Zip and innoextract (open source).
+          Includes Azul Zulu 11 and 17 JRE with JavaFX, OpenJDK Nashorn with ASM, Jakarta Activation, FlatLaf,
+          python-build-standalone, 7-Zip and innoextract (open source).
           NOTES
           sed -i '' 's/^          //' notes.md
           gh release create "$TAG" dist/*.zip dist/*.sha256 $pre \
