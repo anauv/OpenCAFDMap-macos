@@ -18,13 +18,18 @@
 // 6. Log-Viewer > right-click > Open in Editor opens the file that was clicked. E-Sys takes the one that was last shown
 //    with a double-click, or does nothing when there's none.
 // 7. The start screen: E-Sys writes what it's doing at a fixed place on the left; here it's in the middle.
-// 1, 2 and 6 work through one EventQueue pushed in front of AWT's.
+// 8. The window's first size. A new E-Sys opens at 800 x 600, too small for its own editors: it fills the screen instead,
+//    until E-Sys remembers the size you gave it.
+// 1, 2, 6 and 8 work through one EventQueue pushed in front of AWT's.
 (function () {
   var System = java.lang.System;
   if (String(System.getProperty("os.name")).indexOf("Mac") !== 0) return;
   var ME = java.awt.event.MouseEvent, IE = java.awt.event.InputEvent, WE = java.awt.event.WindowEvent;
   var JFC = javax.swing.JFileChooser, FD = java.awt.FileDialog, File = java.io.File;
   var NATIVE = String(System.getProperty("ocm.mac.nativeDialogs", "1")) !== "0";
+
+  var HERE = new File(String(System.getProperty("ocm.agent"))).getParentFile();
+  var E = load(new File(HERE, "compat.js").getPath());      // E-Sys, whichever version
 
   function note(msg) {
     try {
@@ -36,9 +41,10 @@
   }
 
   // ---------------------------------------------------------------- 3. modern look (-Docm.mac.theme=light|dark)
-  // E-Sys only picks a look-and-feel on Windows and Linux (Framework.initLookAndFeel); on a Mac it keeps Swing's
-  // default. FlatLaf's macOS theme (com.formdev.flatlaf, Apache 2.0, on the classpath when this is on) is set before
-  // E-Sys builds its window, with a few defaults for a calmer, Mac-like E-Sys.
+  // E-Sys only picks a look-and-feel on Windows and Linux (Framework.initLookAndFeel); on a Mac 3.39-24.06 keep Swing's
+  // default. Up to 3.38 it's always the Windows look (esys/java stands in for it). FlatLaf's macOS theme
+  // (com.formdev.flatlaf, Apache 2.0, on the classpath when this is on) is set before E-Sys builds its window, with a
+  // few defaults for a calmer, Mac-like E-Sys.
   var THEME = String(System.getProperty("ocm.mac.theme", ""));
   if (THEME === "light" || THEME === "dark") {
     try {
@@ -62,13 +68,36 @@
       put("SplitPane.dividerSize", 9); put("SplitPaneDivider.style", "plain");
       put("TitlePane.unifiedBackground", true); put("ToolBar.borderMargins", new Ins(4, 6, 4, 6));
       put("OptionPane.showIcon", true); put("OptionPane.buttonMinimumWidth", 80);
-      var here = new java.io.File(String(System.getProperty("ocm.agent"))).getParentFile();
-      load(new java.io.File(here, "look.js").getPath())({ dark: THEME === "dark", note: note, dir: here });
+      load(new File(HERE, "look.js").getPath())({ dark: THEME === "dark", note: note, dir: HERE, E: E });
+      // 25.10 and 26 set FlatLaf's plain theme with BMW's own colours on top while they start: ours goes back, without those
+      UIM.addPropertyChangeListener(function (e) {
+        if (String(e.getPropertyName()) !== "lookAndFeel" || String(e.getNewValue().getClass().getName()) === laf) return;
+        try {
+          Java.type("com.formdev.flatlaf.FlatLaf").unregisterCustomDefaultsSource("com.bmw.esys.gui.theme");
+          UIM.setLookAndFeel(laf);
+        } catch (eSet) { note("macOS: E-Sys's own look is used: " + eSet); }
+      });
       note("macOS: modern look (" + THEME + ")");
     } catch (eTheme) {
       note("macOS: modern look not active: " + eTheme);
     }
   }
+
+  // The Help button in the toolbar of 22.10 and newer takes the icon of question dialogs, and only copes with an image:
+  // 22.10 doesn't start with the one a look on the Mac has. The same icon, as an image (look.js knows it by its name).
+  try {
+    (function () {
+      var UI = javax.swing.UIManager, q = UI.getIcon("OptionPane.questionIcon"), Img = java.awt.image.BufferedImage;
+      if (!q || q instanceof javax.swing.ImageIcon) return;
+      var at = [1, 2].map(function (k) {
+        var im = new Img(q.getIconWidth() * k, q.getIconHeight() * k, Img.TYPE_INT_ARGB), g = im.createGraphics();
+        g.scale(k, k); q.paintIcon(new javax.swing.JLabel(), g, 0, 0); g.dispose();
+        return im;
+      });
+      var MultiRes = Java.type("java.awt.image.BaseMultiResolutionImage");
+      UI.put("OptionPane.questionIcon", new javax.swing.ImageIcon(new MultiRes(Java.to(at, "java.awt.Image[]")), "OpenLauncher: question"));
+    })();
+  } catch (eIcon) { note("macOS: question icon: " + eIcon); }
 
   // ---------------------------------------------------------------- 4. the menu bar and JavaFX
   // Menubar looks up the menu in its map right before every change, without holding any lock: the moment to wait.
@@ -86,7 +115,7 @@
         var fr = java.awt.Frame.getFrames();
         for (var i = 0; i < fr.length; i++) {
           var bar = fr[i] instanceof javax.swing.JFrame && fr[i].getRootPane() ? fr[i].getJMenuBar() : null;
-          if (!bar || String(bar.getClass().getName()) !== "com.bmw.esys.gui.control.programframe.Menubar") continue;
+          if (!bar || !E.isBar(bar, "menu")) continue;
           var f = bar.getClass().getDeclaredField("actionarrayMapping");
           f.setAccessible(true);
           var GuardedMap = Java.extend(java.util.HashMap), own = f.get(bar);
@@ -106,7 +135,7 @@
 
   // ---------------------------------------------------------------- 5. coding values
   try {
-    load(new java.io.File(new java.io.File(String(System.getProperty("ocm.agent"))).getParentFile(), "values.js").getPath())({ note: note });
+    load(new File(HERE, "values.js").getPath())({ note: note, E: E });
   } catch (eValues) { note("Coding values: not active: " + eValues); }
 
   // ---------------------------------------------------------------- 7. start screen: text in the middle
@@ -230,6 +259,8 @@
                                               : new FD(frame, title, save ? FD.SAVE : FD.LOAD);
     var dir = ch.getCurrentDirectory(), sel = ch.getSelectedFile();
     if (sel && sel.getParentFile()) dir = sel.getParentFile();
+    // Java's "your folder" when E-Sys has none: that's this E-Sys's own one here (esys/bootstrap.js)
+    if (dir && System.getProperty("ocm.home") && dir.equals(new File(System.getProperty("user.home")))) dir = new File(System.getProperty("ocm.home"));
     if (dir) fd.setDirectory(dir.getPath());
     if (sel) fd.setFile(sel.getName());
     var filter = ch.getFileFilter();
@@ -259,6 +290,13 @@
     return (save ? "saved as " : "opened ") + first.getPath() + (files.length > 1 ? " (+" + (files.length - 1) + ")" : "");
   }
 
+  function firstSize(e) {
+    if (!(e instanceof WE) || e.getID() !== WE.WINDOW_OPENED) return;
+    var w = e.getWindow();
+    if (w.getWidth() > 800 || w.getHeight() > 600 || !w.equals(E.frame())) return;
+    w.setBounds(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds());
+  }
+
   function onWindowOpened(e) {
     if (!NATIVE || !(e instanceof WE) || e.getID() !== WE.WINDOW_OPENED) return;
     var dlg = e.getWindow();
@@ -286,6 +324,7 @@
         try { fixed = popupRelease(e); } catch (x) {}
         Java.super(q).dispatchEvent(fixed || e);
         if (fixed) try { logMenu(fixed); } catch (x) { note("Log-Viewer menu: " + x); }
+        try { firstSize(e); } catch (x) { note("macOS: first window size: " + x); }
         try { onWindowOpened(e); } catch (x) { note("macOS file dialog: " + x); }
       }
     };

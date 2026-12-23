@@ -173,7 +173,7 @@ def page_for(arg, cache):
 
 
 def show(path):
-    subprocess.run([os.path.join(config.ESYS_SCRIPTS, "bin", "default-browser"), path], check=True)
+    subprocess.run([shutil.which("default-browser") or os.path.join(config.ESYS_SCRIPTS, "bin", "default-browser"), path], check=True)
 
 
 def alert(title, message):

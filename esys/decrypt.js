@@ -1,8 +1,8 @@
 // Headless decryption of your own psdzdata with E-Sys's own PsdZ logic. Runs on your machine only;
 // the decrypted files stay in your workspace and are never committed.
-//   python ocm\esys.py run esys\decrypt.js <outDir> <mainSeries|ALL> <fafpOut> [limit] [idFilterCsv] [legacyRoot]
+//   python ocm\esys.py run esys\decrypt.js <outDir> <mainSeries|ALL> <fafpOut> [limit] [idFilterCsv]
 // idFilterCsv: CAFD ids (00001ef6: every version) or exact files (00001ef6.caf.006_064_013).
-// Use "-" as the filter for an FAFP-only run. legacyRoot is the folder containing psdzdata, if overriding Path.Home.
+// Use "-" as the filter for an FAFP-only run.
 // Writes <outDir>\cafd_<id>_<main>_<sub>_<patch>.xml.gz for every CAFD whose fpInfo lists <mainSeries>,
 // and <fafpOut> = the newest FA->FP mapping (fafp) of that main series.
 // Keeps a manifest (manifest.tsv) so reruns skip files already handled.
@@ -16,7 +16,6 @@ var series = String(arguments[1] || "G020");
 var fafpOut = arguments.length > 2 && arguments[2] ? new File(arguments[2]) : null;
 var limit = arguments.length > 3 ? parseInt(arguments[3], 10) : 0;
 var idFilter = arguments.length > 4 && arguments[4] ? String(arguments[4]).toLowerCase().split(",") : null;
-var legacyRoot = arguments.length > 5 && arguments[5] ? new File(arguments[5]).getAbsolutePath() : null;
 if (fafpOut && series === "ALL") throw new Error("FAFP output requires a specific main series");
 outDir.mkdirs();
 
@@ -38,27 +37,9 @@ outDir.mkdirs();
   }
 })();
 
-var configClass = "com.bmw.esys.domain.psdz.PsdzConfiguration";
-var hasConfiguration = true;
-try {
-  java.lang.Thread.currentThread().getContextClassLoader().loadClass(configClass);
-} catch (e) {
-  if (!(e instanceof java.lang.ClassNotFoundException)) throw e;
-  hasConfiguration = false;
-}
-var root, pl;
-if (hasConfiguration) {
-  if (legacyRoot) throw new Error("legacyRoot only applies to the legacy E-Sys Psdz API");
-  var cfg = Java.type(configClass).getInstance();
-  cfg.setPsdzRoot();
-  root = cfg.getRoot();
-  pl = Java.type("com.bmw.esys.domain.psdz.PsdzLogic").getInstance();
-} else {
-  var LegacyPsdz = Java.type("com.bmw.esys.domain.psdz.Psdz");
-  pl = LegacyPsdz.getInstance();
-  if (legacyRoot) pl.setPsdzRoot(legacyRoot);
-  root = LegacyPsdz.getRoot();
-}
+var E = load(new File(new File(__FILE__).getAbsoluteFile().getParentFile(), "compat.js").getPath());   // E-Sys, whichever version
+E.psdzStart();
+var root = E.psdzRoot(), pl = E.psdzLogic();
 var sweDir = new File(root, "psdzdata/swe");
 var tf = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
 

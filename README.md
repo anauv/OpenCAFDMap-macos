@@ -22,7 +22,9 @@ F- and G-chassis CAFDs that current psdzdata ships as a tree of dots.
 | OpenLauncher (SwiftUI) | Your E-Sys versions and psdzdata folders, importing E-Sys, cheat codes, starting E-Sys, updates |
 | **7-Zip** ([7zz](https://github.com/ip7z/7zip), open source, LGPL) | Unpacks E-Sys and psdzdata archives when you import them |
 | **innoextract** ([innoextract](https://constexpr.org/innoextract/), open source, zlib) | Unpacks the E-Sys installer (.exe, Inno Setup) |
-| **Java 11 with JavaFX** ([Azul Zulu](https://www.azul.com/downloads/), open source, GPLv2 + Classpath Exception) | E-Sys is a Java program. Its own `jre` folder only runs on Windows; this one runs E-Sys natively on Apple silicon |
+| **Java 11 and 17 with JavaFX** ([Azul Zulu](https://www.azul.com/downloads/), open source, GPLv2 + Classpath Exception) | E-Sys is a Java program. Its own `jre` folder only runs on Windows; these run E-Sys natively on Apple silicon or Intel: 17 for E-Sys 26, 11 for all others |
+| **Nashorn** ([Nashorn](https://github.com/openjdk/nashorn), open source, GPLv2 + Classpath Exception, with [ASM](https://asm.ow2.io/), BSD) | Runs OpenLauncher's scripts in E-Sys 26 (Java 11 has it built in) |
+| **Jakarta Activation** ([JAF](https://github.com/jakartaee/jaf-api), open source, BSD) | A part of Java 8 that E-Sys 3.30-3.38 needs |
 | **FlatLaf** ([FlatLaf](https://www.formdev.com/flatlaf/), open source, Apache 2.0) | The modern macOS look for E-Sys's own window (Settings > **Modern look**) |
 | **Python** ([python-build-standalone](https://github.com/astral-sh/python-build-standalone), open source) | The work behind the window: importing, preparing E-Sys, labelling CAFDs |
 | Open CAFD Map names and definitions | Community names, BMW's untrimmed names, value labels from BMW's coding rules |
@@ -31,10 +33,10 @@ E-Sys and psdzdata are **not** included: you use your own.
 
 ## Requirements
 
-- A Mac with macOS 14 or newer (Apple silicon; Intel works when you build the app yourself)
-- An **E-Sys folder copied from Windows**, for example `E-Sys 22.06` (contains `E-Sys.bat` and `lib/`). Made for E-Sys
-  versions that run on Java 11 (22.x, 25.x). E-Sys 3.x (Java 8) and E-Sys versions on Java 15 or newer aren't
-  supported.
+- A Mac with macOS 14 or newer, with Apple silicon (M1 and newer) or Intel
+- Your own **E-Sys, 3.30 or newer** (3.x, 22.x to 26.x): its installer (.exe), an archive, or a folder copied from
+  Windows such as `E-Sys 22.06` (contains `E-Sys.bat` and `lib/`). In E-Sys 3.30 to 3.33 the FDL-Editor asks for a token
+  file from BMW (EST), as it does on Windows; from 3.34 it doesn't.
 - Your **psdzdata** on the Mac
 - An **ENET cable** to the car (a USB-Ethernet adapter is fine): E-Sys's Windows drivers (EDIABAS, Vector,
   FlexRay DLLs) can't load on macOS, so E-Sys connects over TCP/IP. If **Connection via VIN** finds no vehicle,
@@ -42,13 +44,16 @@ E-Sys and psdzdata are **not** included: you use your own.
 
 ## Install
 
-1. Download **OpenLauncher-macOS.zip** from [Releases](https://github.com/anauv/OpenCAFDMap-macos/releases/latest)
-   and unzip it.
+1. Download OpenLauncher from [Releases](https://github.com/anauv/OpenCAFDMap-macos/releases/latest) and unzip it:
+   - **OpenLauncher-macOS.zip** for a Mac with Apple silicon (M1 and newer)
+   - **OpenLauncher-macOS-Intel.zip** for a Mac with an Intel processor
+
+   Not sure? Apple menu > **About This Mac** shows **Chip** (Apple silicon) or **Processor** (Intel).
 2. Move **OpenLauncher.app** to Applications.
 3. The app isn't notarized by Apple. The first time, right-click it and choose **Open** (or System Settings >
    Privacy & Security > **Open Anyway**).
 
-**Build it yourself** instead (needs Xcode or the Swift toolchain; downloads Java, Python and 7-Zip, checks their
+**Build it yourself** instead (needs Xcode and CMake; downloads Java, Python, 7-Zip and the sources of innoextract, checks their
 SHA-256, builds `dist/OpenLauncher.app`):
 
 ```bash
@@ -65,7 +70,8 @@ OpenLauncher has three pages: **E-Sys**, **Cheat codes** and **Settings**.
    (`.zip`, `.7z`, `.rar`) or the Windows installer (`.exe`); you can also drop it on the window. Every import is
    copied or unpacked into OpenLauncher's own folder in your home folder, `~/OpenLauncher/E-Sys/E-Sys <version>`
    (not in iCloud). An incomplete E-Sys is refused, with what it lacks (`lib/esysGui.jar`, `lib/PsdZ`,
-   `lib/3rd-party`, `config/Esys.properties`).
+   `lib/3rd-party`, `config/Esys.properties`). The import also unpacks the
+   [macOS E-Sys Patches](#macos-e-sys-patches) for that version.
 2. Under it, **psdzdata** lists your psdzdata (**Add…**): a folder or an archive (.zip, .7z, .rar) is copied or
    unpacked into `~/OpenLauncher/psdzdata`, or, if you pick a connected SD card or external disk, into
    `<drive>/OpenLauncher/psdzdata`. The original stays where it is. Incomplete psdzdata is refused (it needs `mainseries`,
@@ -142,18 +148,46 @@ names of all CAFDs in that psdzdata, in the background and with low priority. Fo
 - E-Sys's help button and Help > Help work: E-Sys's own manual opens in your browser, at the page of the module you're in,
   with its contents on the left. (E-Sys starts Windows' help viewer for this; `esys/bin/hh` takes its place.)
 - "Restart E-Sys now?" after a change in E-Sys's Options works: E-Sys closes and starts again (`esys/bin/cmd`).
-- The Log-Viewer shows your logs: its folder list still had `C:\Data\Logs`, so OpenLauncher keeps one for this Mac in
-  `~/Esys`, E-Sys's own folder for personal settings. **Open in Editor** opens the log you clicked.
+- The Log-Viewer shows your logs: its folder list still had `C:\Data\Logs`, so OpenLauncher keeps one for this Mac with
+  that E-Sys's personal settings. **Open in Editor** opens the log you clicked.
 - The Log-Viewer and the File-Explorer open files in the Mac's text editor and default browser, unless you set others in
   E-Sys's Options.
 - What you can drag to resize in E-Sys has a visible bar with a grip, blue under the pointer (E-Sys draws nothing there).
 - A Mac-like E-Sys: its menus in the menu bar at the top of the screen, its own icon and name in the Dock, and the
   title bar following light/dark mode.
-- **Nothing is written into the E-Sys folder.** Labels are added by a script that only runs in an E-Sys started
+- **BMW's own files stay as they are.** Labels are added by a script that only runs in an E-Sys started
   by OpenLauncher; it renames tree nodes in memory and never changes coding data or what E-Sys sends to the car.
   E-Sys saves its own settings there when it closes (`config/Esys.properties`); what OpenLauncher sets for the Mac is
   kept out of that, only what you change in E-Sys's Options goes in.
 - Logs: `esys.log` and `agent.log` in the workspace's `logs` folder (**Logs** button).
+
+## macOS E-Sys Patches
+
+The theme, the tools in E-Sys's sidebar and the fixes that make a Windows E-Sys work on a Mac are together the **macOS
+E-Sys Patches**. They're in the app as one file, for E-Sys 3.30 to 26. When you import an E-Sys, the ones for its version
+are unpacked into a folder of OpenLauncher's own inside it:
+
+```
+~/OpenLauncher/E-Sys/E-Sys 22.06/
+  config, lib, ...            E-Sys itself, as BMW made it
+  OpenLauncher/patches/       the macOS E-Sys Patches for this version (patches.json says which)
+  OpenLauncher/settings/      what you changed in this E-Sys
+```
+
+| Part | For | What |
+| --- | --- | --- |
+| `all` | every E-Sys | the theme, the tools and the fixes |
+| `java8` | 3.30-3.38 | what an E-Sys made for Java 8 misses in Java 11 |
+| `script` | 23.04 and newer | these stop on a system that isn't Windows or Linux |
+| `java17` | 26 | the JavaScript runner that Java 17 no longer has |
+
+E-Sys 25.10 and newer also get an adapted copy of one small class of their own, made on your Mac: without Windows's
+uninstaller in its folder, E-Sys closes without saving its settings and doesn't restart.
+
+A new version of the app renews `patches`, also for the E-Sys versions you already have. `settings` is yours and is never
+touched: favorites, folded sections, whether the cheat code pane is open, and E-Sys's own personal settings (window, last
+page, Log-Viewer folders; 25.10 and newer keep window and page in their own `config`), so every E-Sys keeps its own. Importing a version you already have keeps the one that's there.
+An E-Sys in another place gets nothing in its folder; its patches are then in `~/Library/Application Support/OpenLauncher`.
 
 ## Where your files are
 
@@ -172,7 +206,7 @@ so replacing the app keeps them.
 ## Without the app
 
 With your own Python 3.10+ (with tkinter) and a Java 11-14 with JavaFX, double-click `OpenLauncher.command` (a simpler
-window in Python/Tk with the same pages). Set
+window in Python/Tk with the same pages). E-Sys 26 and 3.30-3.38 need parts that are only in the app. Set
 `java_home` in `config.json` if `/usr/libexec/java_home` doesn't find your Java.
 
 ## Contributing

@@ -33,6 +33,7 @@ import cheats  # noqa: E402
 import config  # noqa: E402
 import esys  # noqa: E402
 import installs  # noqa: E402
+import patches  # noqa: E402
 
 SWITCHES = ("launch_labels", "launch_mac_dialogs", "launch_mac_menubar", "launch_mac_theme", "launch_backup")
 
@@ -173,6 +174,7 @@ def main(argv):
     if installs.migrate(cfg):                 # imports from before rc.11 move to ~/OpenLauncher
         config.save(cfg)
     if cmd == "state":
+        patches.refresh(cfg)
         return state(cfg)
     if cmd in ("select-esys", "select-psdz"):
         key, lst = ("esys_dir", "esys_installs") if cmd == "select-esys" else ("psdzdata_dir", "psdz_dirs")

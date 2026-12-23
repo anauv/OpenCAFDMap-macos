@@ -17,6 +17,7 @@
   var DEF_DIR = String(System.getProperty("ocm.defs"));
   var LOG_FILE = new File(String(System.getProperty("ocm.log")));
   var SCRIPT_FILE = new File(String(System.getProperty("ocm.agent")));
+  var E = load(new File(SCRIPT_FILE.getParentFile(), "compat.js").getPath());   // E-Sys, whichever version
   var SERIES = String(System.getProperty("ocm.series") || "G020");
   // optional: -Docm.dumps=<folder> writes what was applied per CAFD (for debugging definitions)
   var DUMP_DIR = System.getProperty("ocm.dumps") ? String(System.getProperty("ocm.dumps")) : null;
@@ -122,9 +123,9 @@
   }
   var jaxbCtx = null, legacyCtx = null;
 
-  // E-Sys 3.x (Java 8) keeps an open CAFD as com.bmw.esys.domain.base.caf.TCAF (JAXB1) instead of 25.x's
-  // jaxb.caf1.Caf1. Same getters and setters, so applyAndDumpCaf labels both; only finding the CAF in the tree
-  // and saving it for on-demand definitions differ. Nothing below changes how 25.x CAFs are handled.
+  // E-Sys 3.30-3.36 keep an open CAFD as com.bmw.esys.domain.base.caf.TCAF (JAXB1) instead of jaxb.caf1.Caf1, and a
+  // vehicle profile as base.fp.TFzgProfil. Same getters and setters, so applyAndDumpCaf / applyAndDumpFp label both;
+  // only finding them in the tree and saving a CAF for on-demand definitions differ.
   var LEGACY_CAF = "com.bmw.esys.domain.base.caf.TCAF";
   var legacyCafClass = null;
   var legacyInterpClass = null;
@@ -133,6 +134,8 @@
     legacyInterpClass = java.lang.Class.forName("com.bmw.esys.domain.base.caf.TInterpretations");
   } catch (eNoLegacy) {}
   function isLegacyCaf(obj) { return legacyCafClass !== null && obj !== null && legacyCafClass.isInstance(obj); }
+  var legacyFpClass = E.cls("com.bmw.esys.domain.base.fp.TFzgProfil");
+  function isLegacyFp(obj) { return legacyFpClass !== null && obj !== null && legacyFpClass.isInstance(obj); }
 
   function saveCafXml(caf, file) {
     file.getParentFile().mkdirs();
@@ -145,8 +148,9 @@
         legacyCtx.createMarshaller().marshal(caf, os);
       } else {
         var cls = caf.getClass();
-        if (!jaxbCtx) jaxbCtx = javax.xml.bind.JAXBContext.newInstance(Java.to([cls], "java.lang.Class[]"));
-        jaxbCtx.createMarshaller().marshal(new javax.xml.bind.JAXBElement(new javax.xml.namespace.QName(CAF_NS, "caf"), cls, caf), os);
+        var X = E.jaxb(cls);
+        if (!jaxbCtx) jaxbCtx = X.Context.newInstance(Java.to([cls], "java.lang.Class[]"));
+        jaxbCtx.createMarshaller().marshal(new X.Element(new javax.xml.namespace.QName(CAF_NS, "caf"), cls, caf), os);
       }
     } finally { os.close(); }
     if (file.exists()) file["delete"]();
@@ -929,12 +933,12 @@
       var uo = (typeof node.getUserObjectNoWrapper === "function") ? node.getUserObjectNoWrapper() : null;
       if (uo && uo.getClass().getName() === "com.bmw.esys.domain.jaxb.caf1.TInterpretations") {
         if (node.getChildCount() > 0) {
-          com.bmw.esys.gui.fdl.Fdl1TreeNode.setInterpretationSelectionList(node.getChildAt(0));
+          E.renewValues(node.getChildAt(0));
         }
       } else if (uo && legacyInterpClass !== null && legacyInterpClass.isInstance(uo) && node.getChildCount() > 0) {
         // E-Sys 3.x: the "Ausgelesen" (read) value's dropdown still lists the old value names after renaming,
         // and E-Sys then can't draw or expand the node. Rebuild it the same way (3.x's FDLTreeNode).
-        com.bmw.esys.gui.coding.FDLTreeNode.setInterpretationSelectionList(node.getChildAt(0));
+        E.renewValues(node.getChildAt(0));
       }
     } catch (eSetList) {}
 
@@ -960,27 +964,13 @@
           var uo = root.getUserObjectNoWrapper();
           if (uo) {
             var clsName = uo.getClass().getName();
-            if (clsName === "com.bmw.esys.domain.jaxb.caf1.Caf1") {
-              if (applyAndDumpCaf(uo)) {
-                refreshTreeNodesRecursively(model, root);
-                comp.treeDidChange();
-                comp.revalidate();
-                comp.repaint();
-              }
-            } else if (clsName === "com.bmw.esys.domain.jaxb.fp.TFzgProfil") {
-              if (applyAndDumpFp(uo)) {
-                refreshTreeNodesRecursively(model, root);
-                comp.treeDidChange();
-                comp.revalidate();
-                comp.repaint();
-              }
-            } else if (isLegacyCaf(uo)) {             // E-Sys 3.x CAF / FDL view
-              if (applyAndDumpCaf(uo)) {
-                refreshTreeNodesRecursively(model, root);
-                comp.treeDidChange();
-                comp.revalidate();
-                comp.repaint();
-              }
+            var isCaf = clsName === "com.bmw.esys.domain.jaxb.caf1.Caf1" || isLegacyCaf(uo);
+            var isFp = clsName === "com.bmw.esys.domain.jaxb.fp.TFzgProfil" || isLegacyFp(uo);
+            if (isCaf ? applyAndDumpCaf(uo) : isFp && applyAndDumpFp(uo)) {
+              refreshTreeNodesRecursively(model, root);
+              comp.treeDidChange();
+              comp.revalidate();
+              comp.repaint();
             }
           }
         }

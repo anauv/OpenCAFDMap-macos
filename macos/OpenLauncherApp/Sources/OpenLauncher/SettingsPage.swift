@@ -22,7 +22,7 @@ struct SettingsPage: View {
                 Text("Where E-Sys keeps CAF, FA and SVT files. E-Sys's own settings still point at Windows paths; OpenLauncher starts it with this folder instead and leaves the file unchanged.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("When E-Sys starts") {
+            Section("macOS E-Sys Patches") {
                 Toggle(isOn: toggle("launch_labels", \.launch_labels)) {
                     Text("Readable names in CAFDs")
                     Text("Names and values in E-Sys instead of numbers.")

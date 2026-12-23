@@ -224,8 +224,7 @@
     try { if (logic && !logic.isConnected()) return []; } catch (e) {}
     try { cp = logic ? logic.getLastConnection() : null; } catch (e) {}
     if (!cp) {
-      var C = cls("com.bmw.esys.gui.control.EsysController"), inst = C ? getField(null, C, "instance") : null;
-      cp = inst ? getField(inst, C, "currentConnection") : null;
+      cp = h.E.part("currentConnection");
     }
     if (!cp) return [];
     try { if (cp.getUrl()) return [String(cp.getUrl())]; } catch (e) {}
@@ -307,8 +306,8 @@
   }
   // {address: base variant} from E-Sys's SVT Actual (Coding), when one is loaded
   function svtNames() {
-    var names = {}, C = cls("com.bmw.esys.gui.control.EsysController"), CMP = cls("com.bmw.esys.gui.svt.SvtCompareController");
-    var inst = C ? getField(null, C, "instance") : null, mods = inst ? getField(inst, C, "cacheModules") : null;
+    var names = {}, CMP = cls("com.bmw.esys.gui.svt.SvtCompareController");
+    var mods = h.E.modules();
     if (!mods || !CMP) return names;
     var queue = [], seen = new java.util.IdentityHashMap(), it = mods.values().iterator();
     while (it.hasNext()) queue.push({ o: it.next(), d: 0 });

@@ -1,4 +1,4 @@
 #!/bin/sh
 # "Restart E-Sys now?" runs `cmd /C ..\..\E-Sys.bat` (esys/bootstrap.js). ocm/esys.py puts this folder on E-Sys's PATH,
 # so it lands here: ocm/esys_restart.py waits until this E-Sys has closed and starts it again.
-exec "${OCM_PYTHON:-python3}" "$(dirname "$0")/../../ocm/esys_restart.py" "$PPID" "$@"
+exec "${OCM_PYTHON:-python3}" "${OCM_TOOLS:-$(dirname "$0")/../../ocm}/esys_restart.py" "$PPID" "$@"

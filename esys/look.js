@@ -9,7 +9,7 @@
 //    fixed Windows colours get colours that fit the theme, and what can be dragged gets a visible bar. Modules E-Sys builds with JavaFX get esys/look-fx.css.
 (function (h) {
   var Sw = javax.swing, Awt = java.awt, Color = Awt.Color, UIM = Sw.UIManager;
-  var dark = h.dark, note = h.note;
+  var dark = h.dark, note = h.note, E = h.E;
   var UIResource = javax.swing.plaf.UIResource, BF = Sw.BorderFactory;
   var Line = Java.type("com.formdev.flatlaf.ui.FlatLineBorder");
   var Rect = java.awt.geom.Rectangle2D.Double, Round = java.awt.geom.RoundRectangle2D.Double,
@@ -105,9 +105,9 @@
     try {
       g.setRenderingHint(Awt.RenderingHints.KEY_ANTIALIASING, Awt.RenderingHints.VALUE_ANTIALIAS_ON);
       g.setRenderingHint(Awt.RenderingHints.KEY_STROKE_CONTROL, Awt.RenderingHints.VALUE_STROKE_PURE);
-      g.translate(x, y); g.scale(size / 24, size / 24);
+      g["translate(double,double)"](x, y); g.scale(size / 24, size / 24);
       if (tint) {
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.round(tint * color.getAlpha() / 255)));
+        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.round(tint * color.getAlpha() / 255) | 0));
         shapes[name].forEach(function (p) { if (p.body) g.fill(p.s); });
       }
       g.setColor(color); g.setStroke(stroke);
@@ -180,16 +180,16 @@
     return { glyph: glyph, color: col, second: has("mixed") && !has("error") && !has("warning") ? C.red : null,
              badge: has("hwtausch") ? C.green : null };
   }
-  function replacement(ic) {
+  function replacement(ic, size) {
     if (!(ic instanceof Sw.ImageIcon)) return null;
     var d = String(ic.getDescription() || ""), m = /\/(?:esg|esys\/gui)\/(?:icons|images)\/([^\/]+)\.(?:gif|png)$/i.exec(d);
-    if (!m) return null;
+    if (!m) return size && d === "OpenLauncher: question" ? icon("help", size, 20, null) : null;
     var tr = treeIcon(m[1].toLowerCase());
     if (tr) return tr.glyph === "folder" || tr.glyph === "doctext" ? paper(tr.glyph, tr.color, tr.second, tr.badge)
                                                                    : icon(tr.glyph, 16, 15, tr.color, tr.badge);
     var f = FILES[m[1].toLowerCase().replace(/\d\d$/, "")] || FILES[m[1].toLowerCase()];
     if (!f || !G[f[0]]) return null;
-    var box = Math.max(ic.getIconWidth(), ic.getIconHeight());
+    var box = size || Math.max(ic.getIconWidth(), ic.getIconHeight());
     if (!(box > 0)) return null;
     return icon(f[0], box, box > 20 ? 20 : Math.min(box, 15), f[1] ? C[f[1]] : null);
   }
@@ -199,7 +199,7 @@
     TALCalculating: "calc", FSCComfortViewer: "key", CertificateManagementComfort: "cert", SFAComfort: "shield", KDSComfort: "lock",
     Anflash: "bolt", TALProcessing: "play", VehicleConfigurationManagement: "car", Coding: "code", CodingVerifikation: "check",
     NCDPreparationExpert: "docplus", FSCExpertViewer: "key", "Tranportschluessel-Update": "truck", HDDUpdate: "map", OBDCVN: "pulse",
-    CertificateManagementExpert: "cert", SFAExpert: "shield", KDSExpert: "lock", FAFPEditor: "car", TALEditor: "list",
+    CertificateManagementExpert: "cert", CertificateManagement: "cert", SFAExpert: "shield", KDSExpert: "lock", FAFPEditor: "car", TALEditor: "list",
     TALFilterEditor: "filter", SVTEditor: "tree", SWESEQEditor: "layers", FSCViewer: "key", FDLEditor: "sliders",
     AnflashEditor: "bolt", CAFViewer: "chip", LogViewer: "doctext", TalStatusViewer: "doccheck", "ODX-Charger": "load",
     Logisticdatamanagement: "folder", "SWE-Explorer": "box", ExternalApplication: "app",
@@ -210,7 +210,7 @@
   [[T.cobalt, "Coding CodingVerifikation NCDPreparationExpert FDLEditor CAFViewer Compare_NCD Cache_Labels"],
    [T.violet, "TALCalculating TALProcessing Anflash AnflashEditor Tranportschluessel-Update HDDUpdate TALEditor TALFilterEditor SVTEditor SWESEQEditor TalStatusViewer ODX-Charger SWE-Explorer"],
    [T.teal, "VehicleConfigurationManagement OBDCVN FAFPEditor FA_Helper DTC"],
-   [T.brass, "FSCComfortViewer FSCExpertViewer FSCViewer CertificateManagementComfort CertificateManagementExpert SFAComfort SFAExpert KDSComfort KDSExpert"]
+   [T.brass, "FSCComfortViewer FSCExpertViewer FSCViewer CertificateManagementComfort CertificateManagementExpert CertificateManagement SFAComfort SFAExpert KDSComfort KDSExpert"]
   ].forEach(function (u) { u[1].split(" ").forEach(function (m) { USE[m.replace("_", " ")] = u[0]; }); });
   function moduleOf(r, map) { return map[String(r.button.getName() || r.label)] || map[r.label]; }
   var ROW = 28, HEAD = 34, PAD = 10, FAV = "Favorites";
@@ -232,8 +232,8 @@
   function call(o, name) { var m = o.getClass().getDeclaredMethod(name); m.setAccessible(true); return m.invoke(o); }
 
   function stateFile(name) {
-    var log = java.lang.System.getProperty("ocm.log");
-    return log ? new java.io.File(new java.io.File(String(log)).getParentFile(), name) : null;
+    var dir = java.lang.System.getProperty("ocm.state");
+    return dir ? new java.io.File(String(dir), name) : null;
   }
   // What the user chose, one name per line: sidebar.txt the folded sections, favorites.txt the favorite modules
   function readNames(file) {
@@ -285,7 +285,7 @@
             if (clip && (r.y + r.h < clip.y || r.y > clip.y + clip.height)) return;
             if (r.head) {
               g.setFont(small); g.setColor(C.dim);
-              g.drawString(r.text, PAD + 8, r.y + r.h - 9);
+              g["drawString(String,float,float)"](r.text, PAD + 8, r.y + r.h - 9);
               if (hover === i || closed[r.text]) draw(g, closed[r.text] ? "forward" : "down", w - PAD - 20, r.y + r.h - 20, 12, C.dim);
               return;
             }
@@ -297,8 +297,8 @@
             if (star) drawStar(g, w - PAD - 25, r.y + 6, !!favs[key(r)], onStar);
             g.setFont(font); g.setColor(able ? C.text : col);
             var fm = g.getFontMetrics();
-            g.drawString(Sw.SwingUtilities.layoutCompoundLabel(fm, r.label, null, 0, 2, 0, 2, new Awt.Rectangle(0, 0, w - 2 * PAD - (star ? 62 : 38), r.h),
-                         new Awt.Rectangle(), new Awt.Rectangle(), 0), PAD + 32, r.y + (r.h + fm.getAscent() - fm.getDescent()) / 2);
+            g["drawString(String,float,float)"](Sw.SwingUtilities.layoutCompoundLabel(fm, r.label, null, 0, 2, 0, 2, new Awt.Rectangle(0, 0, w - 2 * PAD - (star ? 62 : 38), r.h),
+                         new Awt.Rectangle(), new Awt.Rectangle(), 0), PAD + 32, Math.floor(r.y + (r.h + fm.getAscent() - fm.getDescent()) / 2));
           });
         } finally { g.dispose(); }
       },
@@ -490,7 +490,12 @@
     if (!v || v instanceof Sw.JTree || v instanceof Sw.JTable || v instanceof Sw.JList || v instanceof Sw.text.JTextComponent) return;
     sp.setBorder(BF.createEmptyBorder());
   }
-  function fixIcon(c) { var r = replacement(c.getIcon()); if (r) c.setIcon(r); }
+  function fixIcon(c) {
+    var ic = c.getIcon(), r = replacement(ic), a = !r && c.getAction && ic instanceof Sw.ImageIcon && !ic.getDescription() ? c.getAction() : null;
+    // the toolbar of 22.10 and newer: a scaled (and inverted) copy of the icon that belongs to what the button does
+    if (a) r = replacement(a.getValue("SmallIcon") || a.getValue("LargeIcon"), ic.getIconWidth());
+    if (r) c.setIcon(r);
+  }
   // E-Sys gives buttons and labels a width measured on Windows; when the text needs more here, it gets it
   function fixWidth(c) {
     if (!(c instanceof Sw.JButton || c instanceof Sw.JLabel) || !c.isPreferredSizeSet() || !c.getText() || !c.getUI()) return;
@@ -500,6 +505,16 @@
     c.setPreferredSize(new Awt.Dimension(need, has.height));
     if (c.isMinimumSizeSet()) c.setMinimumSize(new Awt.Dimension(need, c.getMinimumSize().height));
     if (c.isMaximumSizeSet() && c.getMaximumSize().width < need) c.setMaximumSize(new Awt.Dimension(need, c.getMaximumSize().height));
+    c.revalidate();
+  }
+  // ... and a panel that may not grow the few lines its fields are higher here (Options > System data)
+  function fixHeight(c) {
+    if (!(c instanceof Sw.JPanel) || !c.isMaximumSizeSet() || !c.getLayout()) return;
+    // E-Sys builds its window outside Swing's thread: Swing's own order, first the lock on the window, then the layout's
+    var max = c.getMaximumSize(), need = Java.synchronized(function () { return c.getLayout().preferredLayoutSize(c).height; }, c.getTreeLock())();
+    if (need <= max.height || need > max.height + 60) return;
+    c.setMaximumSize(new Awt.Dimension(max.width, need));
+    if (c.isPreferredSizeSet()) c.setPreferredSize(new Awt.Dimension(c.getPreferredSize().width, need));
     c.revalidate();
   }
   // A fixed side panel (Coding, TAL-Calculating, ...) as wide as what's in it, so nothing is cut off on the right
@@ -573,11 +588,11 @@
   function isA(c, name) { return String(c.getClass().getName()) === name; }
 
   function special(c) {              // the window's own bars, once
-    if (isA(c, "com.bmw.esys.gui.control.programframe.Toolbar")) {
+    if (E.isBar(c, "tool")) {
       c.setBorder(BF.createCompoundBorder(BF.createMatteBorder(0, 0, 1, 0, C.hairline), BF.createEmptyBorder(3, 8, 3, 8)));
       c.putClientProperty("ocm.border", c.getBorder());
       c.setPreferredSize(new Awt.Dimension(100, 42));
-    } else if (isA(c, "com.bmw.esys.gui.control.programframe.Statusbar")) {
+    } else if (E.isBar(c, "status")) {
       c.setBorder(BF.createCompoundBorder(BF.createMatteBorder(1, 0, 0, 0, C.hairline), BF.createEmptyBorder(1, 8, 1, 8)));
       c.putClientProperty("ocm.border", c.getBorder());
       c.setPreferredSize(new Awt.Dimension(100, 30));
@@ -597,7 +612,7 @@
   function rowBg(c) {
     if (!own(c) || c.getAlpha() < 40 || light(c) < 120) return null;
     if (grey(c)) return !dark && light(c) < 200 ? null : light(c) > 250 ? C.row : C.stripe;
-    function mix(v, w) { return Math.round(v * 0.32 + w * 0.68); }      // a coloured row stays recognisable, but dark
+    function mix(v, w) { return Math.round(v * 0.32 + w * 0.68) | 0; }      // a coloured row stays recognisable, but dark
     return new Color(mix(c.getRed(), 0x28), mix(c.getGreen(), 0x28), mix(c.getBlue(), 0x28));
   }
   var RowPane = Java.extend(Sw.CellRendererPane);
@@ -678,7 +693,7 @@
         fixBorder(c); fixColors(c);
         if (c.getIcon) fixIcon(c);
         if (c instanceof Sw.JLabel) fixText(c);
-        fixWidth(c);
+        fixWidth(c); fixHeight(c);
         if (c instanceof Sw.JScrollPane) fixScroll(c);
         try { fixRows(c); } catch (e) { if (!fixRows.failed) { fixRows.failed = true; note("macOS: row colours: " + e); } }
         c.addPropertyChangeListener(watch);

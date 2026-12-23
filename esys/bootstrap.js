@@ -11,6 +11,14 @@
     System.exit(2);
   }
 
+  // E-Sys keeps your personal settings (window, last page, Log-Viewer folders, ...) in a folder Esys in user.home, and uses
+  // user.home for nothing else. For an E-Sys in OpenLauncher's own folder that's its own OpenLauncher folder
+  // (ocm/esys.py, own_folder), so every E-Sys keeps its own. The real one stays in ocm.home (esys/macos.js).
+  if (System.getProperty("ocm.userhome")) {
+    System.setProperty("ocm.home", System.getProperty("user.home"));
+    System.setProperty("user.home", System.getProperty("ocm.userhome"));
+  }
+
   // The agent is optional for E-Sys: any problem loading it is logged and E-Sys starts unlabelled.
   try {
     load(String(System.getProperty("ocm.agent")));
@@ -88,11 +96,13 @@
         return String(e.getMethodName()) === "restartEsys" && String(e.getClassName()).indexOf("com.bmw.esys.") === 0;
       });
       if (!on) return;
-      var os = Java.type("com.bmw.esys.commons.util.SystemUtils").class.getDeclaredField("currentOS");
+      note("E-Sys restarts itself");
+      var os = Java.from(Java.type("com.bmw.esys.commons.util.SystemUtils").class.getDeclaredFields()).filter(function (f) {
+        return /^current_?os$/i.test(String(f.getName()));       // CURRENT_OS from 25.10 on (see _system_class in ocm/patches.py)
+      })[0];
       os.setAccessible(true);
       os.set(null, "windows");
-      note("E-Sys restarts itself");
-    } catch (e) { note("E-Sys restart: " + e); }
+    } catch (e) { if (!(e instanceof java.lang.ClassNotFoundException)) note("E-Sys restart: " + e); }   // 3.30 has none, and doesn't look at the system
   }
   try { keepOut(); } catch (e) { note("Esys.properties: couldn't keep OpenLauncher's settings out of it: " + e); }
 

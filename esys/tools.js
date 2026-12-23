@@ -17,6 +17,7 @@
   var Awt = java.awt;
   var BAR_NAME = "OpenLauncher";
   var log = api.log;
+  var E = load(new java.io.File(new java.io.File(String(java.lang.System.getProperty("ocm.agent"))).getParentFile(), "compat.js").getPath());   // E-Sys, whichever version
 
   var CAF_DIR = System.getProperty("ocm.cafdir") ? String(System.getProperty("ocm.cafdir")) : null;
 
@@ -29,13 +30,7 @@
     return f;
   }
 
-  function esysFrame() {
-    var ctl = cls("com.bmw.esys.gui.control.EsysController");
-    var inst = field(null, ctl, "instance").get(null);
-    var m = ctl.getDeclaredMethod("getEsysFrame");
-    m.setAccessible(true);
-    return m.invoke(inst);
-  }
+  function esysFrame() { return E.frame(); }
 
   // Show a tool's view in E-Sys's content area, exactly as E-Sys swaps module views.
   function showView(view) {
@@ -186,10 +181,9 @@
       try {
         var gz = new File(api.runtimeDir, "cafd_" + cid + "_" + ver + ".xml.gz");
         if (!gz.exists()) {
-          var cfg = Java.type("com.bmw.esys.domain.psdz.PsdzConfiguration").getInstance();
-          var src = new File(cfg.getRoot(), "psdzdata/swe/cafd/cafd_" + cid.toLowerCase() + ".caf." + ver);
+          var src = new File(E.psdzRoot(), "psdzdata/swe/cafd/cafd_" + cid.toLowerCase() + ".caf." + ver);
           if (!src.exists()) throw "not in your psdzdata: " + src;
-          var doc = Java.type("com.bmw.esys.domain.psdz.PsdzLogic").getInstance().decryptVerifyCAF(src);
+          var doc = E.psdzLogic().decryptVerifyCAF(src);
           gz.getParentFile().mkdirs();
           var os = new java.util.zip.GZIPOutputStream(new java.io.FileOutputStream(gz));
           try {
@@ -489,7 +483,7 @@
   try {
     var CONTRIB = System.getProperty("ocm.contrib") ? String(System.getProperty("ocm.contrib")) : null;
     cheat = load(new File(new File(String(System.getProperty("ocm.agent"))).getParentFile(), "cheatsheet.js").getPath())({
-      log: log, cls: cls, field: field, esysFrame: esysFrame, selectOurBar: selectOurBar,
+      log: log, cls: cls, field: field, E: E, esysFrame: esysFrame, selectOurBar: selectOurBar,
       contribDir: CONTRIB,   // every FDL cheat sheet under definitions\ (community-cheatsheets and contributed ones)
       localDir: System.getProperty("ocm.cheatdir") ? String(System.getProperty("ocm.cheatdir")) : null,
       applyEnabled: TESTED || TRY,
@@ -506,7 +500,7 @@
     var dataDir = api.tools ? new File(new File(api.tools).getParentFile(), "data") : null;
     if (dataDir && new File(dataDir, "fa").isDirectory()) {
       faHelper = load(new File(new File(String(System.getProperty("ocm.agent"))).getParentFile(), "fahelper.js").getPath())({
-        log: log, cls: cls, dataDir: dataDir,
+        log: log, E: E, cls: cls, dataDir: dataDir,
         esysDataDir: System.getProperty("ocm.datadir") ? String(System.getProperty("ocm.datadir")) : null,
         // same soft gate as Cheat Sheet Apply: editing E-Sys's documents only on tested versions unless "Try anyway"
         applyEnabled: TESTED || TRY,
@@ -526,7 +520,7 @@
     var dtcData = api.tools ? new File(new File(api.tools).getParentFile(), "data") : null;
     if (dtcData && new File(dtcData, "dtc").isDirectory()) {
       dtc = load(new File(new File(String(System.getProperty("ocm.agent"))).getParentFile(), "dtc.js").getPath())({
-        log: log, cls: cls, dataDir: dtcData
+        log: log, E: E, cls: cls, dataDir: dtcData
       });
     } else {
       log("DTC not added: no data\\dtc\\ tables (Check for updates in OpenLauncher)");

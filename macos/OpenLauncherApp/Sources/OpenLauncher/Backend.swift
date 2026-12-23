@@ -34,6 +34,8 @@ enum Backend {
           if [ -f "$D/definitions.json" ] && [ "$D/definitions.json" -nt "$S/definitions.json" ]; then
             KEEP=(--exclude names --exclude definitions --exclude data --exclude definitions.json)
           fi
+          # esys/ holds less than it did (ocm/patches.py); an E-Sys that was started from it still needs it
+          pgrep -f "$D/esys/bootstrap.js" >/dev/null || rm -rf "$D/esys"
           rsync -a --exclude workspace --exclude config.json "${KEEP[@]}" "$S/" "$D/"
         fi
         """#
@@ -46,8 +48,10 @@ enum Backend {
 
     static var environment: [String: String] {
         var env = ProcessInfo.processInfo.environment
-        let jre = resources.appending(path: "jre").path
-        if FileManager.default.fileExists(atPath: jre) { env["OCM_JAVA_HOME"] = jre }
+        for (name, dir) in [("OCM_JAVA_HOME", "jre"), ("OCM_JAVA17_HOME", "jre17")] {     // for E-Sys up to 25.x, and 26
+            let jre = resources.appending(path: dir).path
+            if FileManager.default.fileExists(atPath: jre) { env[name] = jre }
+        }
         let sz = resources.appending(path: "tools/7zip/7zz").path
         if FileManager.default.isExecutableFile(atPath: sz) { env["OCM_7ZZ"] = sz }
         let inno = resources.appending(path: "tools/innoextract/innoextract").path

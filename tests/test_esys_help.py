@@ -102,11 +102,12 @@ class HelpTest(unittest.TestCase):
         self.assertEqual([os.path.basename(c.args[0]) for c in show.call_args_list], ["end.htm", "intro.htm"])
 
     def test_on_esys_path(self):
-        with mock.patch.object(esys, "jre_dir", lambda d: "/jre"):
+        with mock.patch.object(esys, "jre_dir", lambda d: "/jre"), \
+                mock.patch.object(esys.patches, "folder", lambda d: os.path.join(ROOT, "esys")):
             env = esys.env_for("/esys")
         hh = os.path.join(env["PATH"].split(os.pathsep)[1], "hh")
         self.assertTrue(os.stat(hh).st_mode & stat.S_IXUSR)
-        self.assertEqual(env["OCM_PYTHON"], sys.executable)
+        self.assertEqual((env["OCM_PYTHON"], env["OCM_TOOLS"]), (sys.executable, os.path.join(ROOT, "ocm")))
 
 
 if __name__ == "__main__":

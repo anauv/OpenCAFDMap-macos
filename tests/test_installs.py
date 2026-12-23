@@ -1,5 +1,6 @@
 """E-Sys / psdzdata lists: release dates, data dates, the recommendation, importing folders, cheat codes."""
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -76,9 +77,19 @@ class Installs(unittest.TestCase):
         (copy,) = installs.import_source(cfg, os.path.join(d, "E-Sys.exe"), out=lambda s: None)
         self.assertEqual(copy, os.path.join(installs.ESYS_STORE, "E-Sys 25.10"))
         self.assertTrue(installs.esys_entry(copy)["managed"])
+        own = os.path.join(copy, "OpenLauncher")
+        self.assertTrue(os.path.isfile(os.path.join(own, "patches", "look.js")))
+        with open(os.path.join(own, "settings", "favorites.txt"), "w") as f:
+            f.write("Coding")
         self.assertEqual(installs.import_source(cfg, d, out=lambda s: None), [copy])     # same version: no 2nd copy
         installs.remove_esys(cfg, copy)
         self.assertIn(copy, cfg["esys_hidden"])
+        zipped = shutil.make_archive(os.path.join(self.tmp, "again"), "zip", os.path.dirname(d))
+        self.assertEqual(installs.import_source(cfg, zipped, out=lambda s: None), [copy])   # nor from an archive
+        self.assertNotIn(copy, cfg["esys_hidden"])                                          # and it's back in the list
+        with open(os.path.join(own, "settings", "favorites.txt")) as f:
+            self.assertEqual(f.read(), "Coding")
+        self.assertEqual(os.listdir(installs.ESYS_STORE), ["E-Sys 25.10"])
 
     def test_incomplete_e_sys_and_psdzdata_are_refused(self):
         d = fake_esys(self.tmp, "25.10")

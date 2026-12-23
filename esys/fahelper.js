@@ -198,8 +198,7 @@
   // every FalLogic E-Sys's modules hold (Coding's vehicle order, the FA editor), with a document loaded first
   function faLogics() {
     var out = [], seen = new java.util.IdentityHashMap(), Tree = cls("com.bmw.esys.gui.AbstractTreeController");
-    var inst = getField(null, cls("com.bmw.esys.gui.control.EsysController"), "instance");
-    var mods = inst ? getField(inst, cls("com.bmw.esys.gui.control.EsysController"), "cacheModules") : null;
+    var mods = h.E.modules();
     if (!mods || !FalLogic || !Tree) return out;
     var queue = [], it = mods.entrySet().iterator();
     while (it.hasNext()) { var me = it.next(); queue.push({ o: me.getValue(), d: 0, mod: String(me.getKey()) }); }
@@ -248,12 +247,27 @@
     return st;
   }
   // copy of an FA (TFaList) through JAXB, so E-Sys's own document is only replaced on Apply
-  var TFaList = cls("com.bmw.esys.domain.jaxb.fal.TFaList");
+  var TFaList = cls("com.bmw.esys.domain.jaxb.fal.TFaList");         // null up to 3.36: made with JAXB's first version
+  function faContext() {
+    return TFaList ? h.E.jaxb(TFaList).Context.newInstance(Java.to([TFaList], "java.lang.Class[]"))
+                   : javax.xml.bind.JAXBContext.newInstance("com.bmw.esys.domain.base.fal");
+  }
+  function readList(source) {
+    var u = faContext().createUnmarshaller();
+    return TFaList ? u.unmarshal(source, TFaList).getValue() : u.unmarshal(source);   // the old list is its own root element
+  }
+  function writeList(list, out, pretty) {
+    var m = faContext().createMarshaller();
+    if (pretty) m.setProperty("jaxb.formatted.output", java.lang.Boolean.TRUE);
+    m.marshal(TFaList ? new (h.E.jaxb(TFaList).Element)(new javax.xml.namespace.QName("", "faList"), TFaList, list) : list, out);
+  }
   function copyList(list) {
-    var ctx = javax.xml.bind.JAXBContext.newInstance(Java.to([TFaList], "java.lang.Class[]"));
-    var bos = new java.io.ByteArrayOutputStream(), qn = new javax.xml.namespace.QName("", "faList");
-    ctx.createMarshaller().marshal(new javax.xml.bind.JAXBElement(qn, TFaList, list), bos);
-    return ctx.createUnmarshaller().unmarshal(new javax.xml.transform.stream.StreamSource(new java.io.ByteArrayInputStream(bos.toByteArray())), TFaList).getValue();
+    var bos = new java.io.ByteArrayOutputStream();
+    writeList(list, bos);
+    return readList(new javax.xml.transform.stream.StreamSource(new java.io.ByteArrayInputStream(bos.toByteArray())));
+  }
+  function codesClass(kind) {                                        // SaCodes, HoCodes, ECodes
+    return TFaList ? "com.bmw.esys.domain.jaxb.fal.TStandardFA$" + kind : "com.bmw.esys.domain.base.fal.impl.TStandardFAImpl$" + kind + "TypeImpl";
   }
   // write st into an FA id (in place)
   function applyState(id, st) {
@@ -267,18 +281,18 @@
       l.clear();
       Object.keys(codes).sort().forEach(function (c) { l.add(c); });
     }
-    setList(function () { return sfa.getSaCodes(); }, "com.bmw.esys.domain.jaxb.fal.TStandardFA$SaCodes",
+    setList(function () { return sfa.getSaCodes(); }, codesClass("SaCodes"),
             function (x) { sfa.setSaCodes(x); }, function (x) { return x.getSaCode(); }, st.sa);
-    setList(function () { return sfa.getHoCodes(); }, "com.bmw.esys.domain.jaxb.fal.TStandardFA$HoCodes",
+    setList(function () { return sfa.getHoCodes(); }, codesClass("HoCodes"),
             function (x) { sfa.setHoCodes(x); }, function (x) { return x.getHoCode(); }, st.ho);
-    setList(function () { return sfa.getECodes(); }, "com.bmw.esys.domain.jaxb.fal.TStandardFA$ECodes",
+    setList(function () { return sfa.getECodes(); }, codesClass("ECodes"),
             function (x) { sfa.setECodes(x); }, function (x) { return x.getECode(); }, st.e);
   }
 
   var cafdIndex = null;   // psdzdata CAFDs: id -> [versions]
   function cafds() {
     if (cafdIndex) return cafdIndex;
-    var idx = {}, root = Java.type("com.bmw.esys.domain.psdz.PsdzConfiguration").getInstance().getRoot();
+    var idx = {}, root = h.E.psdzRoot();
     var names = new File(root, "psdzdata/swe/cafd").list() || [];
     for (var i = 0; i < names.length; i++) {
       var m = /^cafd_([0-9a-f]{8})\.caf\.(\d{3})_(\d{3})_(\d{3})/i.exec(String(names[i]));
@@ -289,8 +303,8 @@
   function pad3(v) { var s = String(v); while (s.length < 3) s = "0" + s; return s; }
   // target SVT for an FA id at an I-step: ECU:cafd -> {ecu, id, ver}
   function targetCafds(id, iStep) {
-    var pl = Java.type("com.bmw.esys.domain.psdz.PsdzLogic").getInstance(), out = {};
-    var svt = pl.generateSvtTarget(id, iStep);
+    var pl = h.E.psdzLogic(), out = {};
+    var svt = typeof pl.generateSvtTarget === "function" ? pl.generateSvtTarget(id, iStep) : pl.generateSvtSoll(id, iStep);   // until 3.36
     Java.from(svt.getStandardSVT().getEcu()).forEach(function (e) {
       var svk = e.getStandardSVK();
       (svk ? Java.from(svk.getPartIdentification()) : []).forEach(function (p) {
@@ -303,7 +317,7 @@
     return out;
   }
   function possibleISteps(id) {
-    var pl = Java.type("com.bmw.esys.domain.psdz.PsdzLogic").getInstance();
+    var pl = h.E.psdzLogic();
     var psdzFa = Java.type("com.bmw.esys.domain.fa.FalLogic").getModelAsPsdz(id);   // static: needs the type, not the Class
     return Java.from(pl.getPossibleIStufe(psdzFa)).map(String);
   }
@@ -536,8 +550,7 @@
       if (fc.showOpenDialog(root) !== Sw.JFileChooser.APPROVE_OPTION) return;
       try {
         var f = fc.getSelectedFile();
-        var ctx = javax.xml.bind.JAXBContext.newInstance(Java.to([TFaList], "java.lang.Class[]"));
-        var list = ctx.createUnmarshaller().unmarshal(new javax.xml.transform.stream.StreamSource(f), TFaList).getValue();
+        var list = readList(new javax.xml.transform.stream.StreamSource(f));
         if (!list.getId().size()) { status.setText("That file has no FA."); return; }
         load(list, list.getId().get(0), null, String(f.getName()));
         var ls = faLogics();
@@ -664,10 +677,8 @@
       try {
         var l = copyList(S.list), id = l.getId().get(Math.max(0, S.list.getId().indexOf(S.id)));
         applyState(id, S.st);
-        var ctx = javax.xml.bind.JAXBContext.newInstance(Java.to([TFaList], "java.lang.Class[]"));
-        var m = ctx.createMarshaller();
-        m.setProperty(javax.xml.bind.Marshaller.JAXB_FORMATTED_OUTPUT, java.lang.Boolean.TRUE);
-        m.marshal(new javax.xml.bind.JAXBElement(new javax.xml.namespace.QName("", "faList"), TFaList, l), out);
+        var os = new java.io.FileOutputStream(out);
+        try { writeList(l, os, true); } finally { os.close(); }
         status.setText("Saved to " + out + ". Load it in E-Sys's FA editor or Coding.");
       } catch (e) { status.setText("Could not save: " + e); }
     });
@@ -682,6 +693,6 @@
 
   return { build: build, check: check, tables: tables, optionList: optionList,
            // for headless tests
-           _: { copyList: copyList, applyState: applyState, stateOf: stateOf, targetCafds: targetCafds,
+           _: { readList: readList, writeList: writeList, copyList: copyList, applyState: applyState, stateOf: stateOf, targetCafds: targetCafds,
                 possibleISteps: possibleISteps, cafds: cafds } };
 });

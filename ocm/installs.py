@@ -21,6 +21,7 @@ import zipfile
 
 import config
 import esys
+import patches
 
 SUPPORT = os.path.expanduser("~/Library/Application Support/OpenLauncher")
 HOME_STORE = os.path.expanduser("~/OpenLauncher")  # OpenLauncher's own folder in your home folder
@@ -286,6 +287,26 @@ def _unique(base):
     return p
 
 
+def _imported(e, out):
+    """The E-Sys of the same version that's in OpenLauncher's folder already, with what you changed in it; or ''."""
+    for p in sorted(glob.glob(os.path.join(ESYS_STORE, "E-Sys *"))):
+        if e["version"] and not esys_missing(p) and esys_entry(p)["version"] == e["version"]:
+            out(f"{e['name']} is already imported: {p}")
+            return p
+    return ""
+
+
+def _own(dest, out):
+    """What a new E-Sys gets of its own: a folder for what you change in it, and the patches for its version."""
+    os.makedirs(os.path.join(dest, esys.OWN, "settings", "Esys"), exist_ok=True)
+    out(f"Unpacking the {patches.NAME}...")
+    patches.unpack(dest)
+
+
+def esys_paths():
+    return sorted(p for p in glob.glob(os.path.join(ESYS_STORE, "*")) if is_esys(p))
+
+
 def import_source(cfg, src, out=print):
     """Add an E-Sys from a folder (added where it is) or an archive/installer (unpacked into OpenLauncher's E-Sys
     folder). Returns the list of E-Sys folders added."""
@@ -306,15 +327,16 @@ def import_source(cfg, src, out=print):
             if _under(r, ESYS_STORE):
                 added.append(r)
                 continue
-            same = [p for p in glob.glob(os.path.join(ESYS_STORE, "E-Sys *")) if esys_entry(p)["version"] == e["version"]]
-            if same and e["version"]:
-                out(f"{e['name']} is already imported: {same[0]}")
-                added.append(same[0])
+            same = _imported(e, out)
+            if same:
+                cfg["esys_hidden"] = [p for p in cfg.get("esys_hidden") or [] if _real(p) != _real(same)]
+                added.append(same)
                 continue
             os.makedirs(ESYS_STORE, exist_ok=True)
             dest = _unique(os.path.join(ESYS_STORE, e["name"]))
             out(f"Copying {e['name']} into OpenLauncher's E-Sys folder...")
             _copy_tree(r, dest, out, e["name"])
+            _own(dest, out)
             cfg["esys_installs"] = [p for p in cfg.get("esys_installs") or [] if _real(p) != _real(r)]
             cfg.setdefault("esys_hidden", []).append(r)      # the original stays on disk, the list shows the copy
             added.append(dest)
@@ -335,7 +357,7 @@ def import_source(cfg, src, out=print):
             for i, p in enumerate(inner[:4]):
                 out(f"Unpacking {os.path.basename(p)}...")
                 try:
-                    _extract(p, os.path.join(tmp, f".inner{i}"), out)
+                    _extract(p, os.path.join(tmp, f"inner{i}"), out)     # not hidden: find_esys skips those
                 except (ImportFailed, OSError, zipfile.BadZipFile):
                     continue
                 roots = find_esys(tmp, depth=8)
@@ -351,8 +373,14 @@ def import_source(cfg, src, out=print):
             if miss:
                 raise ImportFailed(f"The E-Sys in {os.path.basename(src)} is incomplete. Missing: {', '.join(miss)}.")
             e = esys_entry(r)
+            same = _imported(e, out)
+            if same:
+                cfg["esys_hidden"] = [p for p in cfg.get("esys_hidden") or [] if _real(p) != _real(same)]
+                added.append(same)
+                continue
             dest = _unique(os.path.join(ESYS_STORE, e["name"]))
             shutil.move(r, dest)
+            _own(dest, out)
             added.append(dest)
             out(f"Imported {e['name']} into {dest}")
         return added
@@ -361,6 +389,11 @@ def import_source(cfg, src, out=print):
 
 
 # ---------------------------------------------------------------- psdzdata
+def is_managed(path):
+    """An E-Sys in OpenLauncher's own folder."""
+    return _under(path, ESYS_STORE)
+
+
 def is_psdz(d):
     return bool(d) and os.path.isdir(os.path.join(d, "swe", "cafd"))
 

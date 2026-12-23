@@ -128,6 +128,8 @@
   }
 
   // ------------------------------------------------------------------ the CAFD open in the FDL editor
+  // (until 3.36 it's made of base.caf's ...Impl classes, with the same getters)
+  var CAF = /\.(jaxb\.caf1\.Caf1|base\.caf\.impl\.\w*C(af|AF)Impl)$/, DATA = /\.(jaxb\.caf1\.TData|base\.caf\.impl\.TDataImpl)$/;
   function tvalueHex(tval) {
     if (!tval) return "";
     var uvs = tval.getUnitVal();
@@ -154,7 +156,7 @@
   function findTree(comp) {
     if (!comp) return null;
     if (comp instanceof Sw.JTree) {
-      try { var r = comp.getModel().getRoot(); if (r && /caf1\.Caf1$/.test(cn(uoOf(r)))) return comp; } catch (e) {}
+      try { var r = comp.getModel().getRoot(); if (r && CAF.test(cn(uoOf(r)))) return comp; } catch (e) {}
     }
     if (comp instanceof Awt.Container) {
       var kids = comp.getComponents();
@@ -173,7 +175,7 @@
                 ecu: caf.getSweHeader() ? String(caf.getSweHeader().getEcuName()) : "", fns: {} };
     for (var i = 0; i < root.getChildCount(); i++) {
       var data = root.getChildAt(i);
-      if (!/caf1\.TData$/.test(cn(uoOf(data)))) continue;
+      if (!DATA.test(cn(uoOf(data)))) continue;
       for (var d = 0; d < data.getChildCount(); d++) {
         var dgn = data.getChildAt(d), dg = uoOf(dgn);
         if (!dg || !dg.getAddress) continue;
@@ -261,12 +263,22 @@
   }
 
   // ------------------------------------------------------------------ FDL editor access (E-Sys's own controller)
+  function fdlModule() { var m = h.E.modules(); return m ? m.get("FDLEditor") : null; }
   function fdlController() {
-    var ctl = h.cls("com.bmw.esys.gui.control.EsysController");
-    var inst = h.field(null, ctl, "instance").get(null);
-    var mc = inst.getCachedModules().get("FDLEditor");
+    var mc = fdlModule();
     if (!mc) return null;
-    return typeof mc.getFDLController === "function" ? mc.getFDLController() : mc;   // 25.x wraps it, 22.x doesn't
+    if (typeof mc.getFDLController === "function") return mc.getFDLController();     // 22.10-25.x wrap it, older don't
+    if (typeof mc.setValue === "function") return mc;
+    for (var c = mc.getClass(); c; c = c.getSuperclass()) {                          // 26: one of its own fields
+      var fs = c.getDeclaredFields();
+      for (var i = 0; i < fs.length; i++) {
+        if (!/^com\.bmw\.esys\.gui\.fdl\./.test(String(fs[i].getType().getName()))) continue;
+        fs[i].setAccessible(true);
+        var v = fs[i].get(mc);
+        if (v && typeof v.setValue === "function") return v;
+      }
+    }
+    return null;
   }
 
   function goTo(tree, node) {
@@ -282,7 +294,7 @@
     var fnode = r.hit.node, enumNode = null;
     for (var i = 0; i < fnode.getChildCount() && !enumNode; i++) {
       var c = fnode.getChildAt(i);
-      if (!/TInterpretations$/.test(cn(uoOf(c)))) continue;
+      if (!/TInterpretations(Impl)?$/.test(cn(uoOf(c)))) continue;
       for (var j = 0; j < c.getChildCount(); j++) {
         var w = c.getChildAt(j).getUserObject();
         if (/AttributeWrapper$/.test(cn(w)) && /SimpleEnumerationFormat$/.test(cn(w.getFormat()))) { enumNode = c.getChildAt(j); break; }
@@ -308,7 +320,7 @@
     var fnode = r.hit.node, wrapNode = null;
     for (var i = 0; i < fnode.getChildCount() && !wrapNode; i++) {
       var c = fnode.getChildAt(i);
-      if (!/TInterpretations$/.test(cn(uoOf(c)))) continue;
+      if (!/TInterpretations(Impl)?$/.test(cn(uoOf(c)))) continue;
       for (var j = 0; j < c.getChildCount(); j++) {
         var w = c.getChildAt(j).getUserObject();
         if (/AttributeWrapper$/.test(cn(w)) && /TValueFormat$/.test(cn(w.getFormat()))) { wrapNode = c.getChildAt(j); break; }
@@ -472,7 +484,7 @@
       vsplit.getUI().getDivider().setVisible(on);           // nothing to drag while there's nothing below the list
       if (on !== stepPanel.isVisible()) {
         stepPanel.setVisible(on);
-        if (on) vsplit.setDividerLocation(Math.round(vsplit.getHeight() * 0.6));
+        if (on) vsplit["setDividerLocation(int)"](Math.round(vsplit.getHeight() * 0.6));
         vsplit.revalidate();
       }
     }
@@ -561,8 +573,8 @@
   var STRIP = 32, side = null, strip = null, folded = false, fits = 0, paneWidth = 0, divider = 0;
 
   function stateFile() {
-    var f = java.lang.System.getProperty("ocm.log");
-    return f ? new File(new File(String(f)).getParentFile(), "cheatcodes.txt") : null;
+    var dir = java.lang.System.getProperty("ocm.state");            // this E-Sys's own folder (ocm/esys.py)
+    return dir ? new File(String(dir), "cheatcodes.txt") : null;
   }
   function wasFolded() {
     try { var f = stateFile(); return !!f && f.exists() && String(new java.lang.String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8")).trim() === "folded"; }
@@ -642,7 +654,7 @@
   function place(tries) {
     var w = split.getWidth();
     if (w > 0) {
-      split.setDividerLocation(folded ? w - STRIP : paneWidth > 0 && paneWidth < w * 0.8 ? w - paneWidth - divider : Math.round(w * 0.62));
+      split["setDividerLocation(int)"](folded ? w - STRIP : paneWidth > 0 && paneWidth < w * 0.8 ? w - paneWidth - divider : Math.round(w * 0.62));
       split.validate();
     } else if (tries > 0) Sw.SwingUtilities.invokeLater(function () { place(tries - 1); });
   }
@@ -689,9 +701,8 @@
   // FDL view, it's wrapped. Switching to another module and back puts E-Sys's view back in the frame; the next tick
   // wraps it again.
   function autoDock() {
-    var inst = h.field(null, h.cls("com.bmw.esys.gui.control.EsysController"), "instance").get(null);
-    if (!inst || String(inst.getCurrentModule()) !== "FDLEditor") return;
-    var mc = inst.getCachedModules().get("FDLEditor"), fdl = mc ? mc.getView() : null;
+    if (h.E.currentModule() !== "FDLEditor") return;
+    var mc = fdlModule(), fdl = mc ? mc.getView() : null;
     if (!fdl) return;
     var frame = h.esysFrame();
     var shown = h.field(null, h.cls("com.bmw.esys.gui.control.EsysFrame"), "currentView").get(frame);
@@ -699,24 +710,22 @@
   }
 
   function open() {
-    var ctl = Java.type("com.bmw.esys.gui.control.EsysController");
-    var inst = h.field(null, h.cls("com.bmw.esys.gui.control.EsysController"), "instance").get(null);
     var frame = h.esysFrame();
     var curField = h.field(null, h.cls("com.bmw.esys.gui.control.EsysFrame"), "currentView");
     // Is E-Sys's FDL editor view (or our split around it) what's on screen? E-Sys's "current module" isn't enough: one
     // of our tool views (FA Helper, DTC, ...) can be showing while E-Sys still has FDLEditor as its module.
     var fdl = null;
-    try { var mc = inst.getCachedModules().get("FDLEditor"); fdl = mc ? mc.getView() : null; } catch (eM) {}
+    try { var mc = fdlModule(); fdl = mc ? mc.getView() : null; } catch (eM) {}
     var shown = curField.get(frame);
     if (shown !== split && (!fdl || shown !== fdl)) {
-      if (fdl && String(inst.getCurrentModule()) === "FDLEditor") {
+      if (fdl && h.E.currentModule() === "FDLEditor") {
         // E-Sys is still in its FDL Editor, only covered by one of our views: put its view back as it is (re-opening
         // the module would exit it first and could drop the NCD that's open in it)
         Java.type("com.bmw.esys.gui.AbstractView").replace(shown, fdl);
         curField.set(frame, fdl);
         fdl.setVisible(true);
       } else {
-        ctl.openModule("FDLEditor", "module.section.editors", new java.util.HashMap());   // E-Sys's own FDL Editor module
+        h.E.openModule("FDLEditor", "module.section.editors");   // E-Sys's own FDL Editor module
       }
     }
     wrap(curField.get(frame));

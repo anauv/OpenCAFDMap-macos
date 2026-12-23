@@ -53,7 +53,7 @@ struct ESysPage: View {
             get: { trashing != nil }, set: { if !$0 { trashing = nil } }), presenting: trashing) { e in
             Button("Move to Trash", role: .destructive) { Task { await store.removeEsys(e, trash: true) } }
         } message: { e in
-            Text("This removes OpenLauncher's imported copy at \(e.short). You can get it back from the Trash.")
+            Text("This removes OpenLauncher's imported copy at \(e.short), with your favorites and settings for it. You can get it back from the Trash.")
         }
         .confirmationDialog("Move \(trashingPsdz?.name ?? "") to the Trash?", isPresented: Binding(
             get: { trashingPsdz != nil }, set: { if !$0 { trashingPsdz = nil } }), presenting: trashingPsdz) { p in

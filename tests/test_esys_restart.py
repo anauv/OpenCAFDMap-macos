@@ -81,7 +81,7 @@ class LogFoldersTest(unittest.TestCase):
         os.mkdir(os.path.join(t.name, "config"))
         self.file = os.path.join(t.name, "config", "logconfigs.xml")
         self.user = os.path.join(t.name, "Esys", "logconfigs.xml")
-        p = mock.patch.object(esys, "USER_LOGCONFIGS", self.user)
+        p = mock.patch.object(esys, "USER_ESYS", os.path.dirname(self.user))
         p.start()
         self.addCleanup(p.stop)
         self.cfg = {"esys_dir": t.name, "esys_data_dir": "/Users/x/E-Sys & Data", "psdzdata_dir": ""}

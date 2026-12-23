@@ -12,11 +12,12 @@
   var System = java.lang.System;
   var File = java.io.File;
   var log = api.log;
+  var E = load(new java.io.File(new java.io.File(String(java.lang.System.getProperty("ocm.agent"))).getParentFile(), "compat.js").getPath());
   var DATA_DIR = api.dataDir ? new File(api.dataDir) : null;
 
   function cls(name) { try { return java.lang.Class.forName(name); } catch (e) { return null; } }
   var C = {
-    esys: cls("com.bmw.esys.gui.control.EsysController"),
+    esys: E.controllerClass,
     tree: cls("com.bmw.esys.gui.AbstractTreeController"),
     svtCmp: cls("com.bmw.esys.gui.svt.SvtCompareController"),
     fal: cls("com.bmw.esys.domain.fa.FalLogic"),
@@ -58,8 +59,7 @@
 
   // ------------------------------------------------------------------ find what to watch: (logic, file handling)
   function modules() {
-    var inst = getField(null, C.esys, "instance");
-    return inst ? getField(inst, C.esys, "cacheModules") : null;
+    return E.modules();
   }
 
   function targets() {

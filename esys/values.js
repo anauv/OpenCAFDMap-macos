@@ -8,7 +8,8 @@
 // its full name and writes it exactly as before.
 (function (h) {
   var Sw = javax.swing, Awt = java.awt, UIM = Sw.UIManager;
-  var TREE = "com.bmw.esys.gui.component.ValidatingTree", CAF = "com.bmw.esys.gui.caf.CafView$CafTreeCellRenderer";
+  var TREE = "com.bmw.esys.gui.component.ValidatingTree";
+  var CAF = /^com\.bmw\.esys\.gui\.(coding\.CAFView\$|caf\.CafView\$|caf\.view\.)CafTreeCellRenderer$/;   // until 3.36, until 25.10, 26
   var GAP = 20, EDGE = 10;            // icon + gap in front of the text; space kept on the right
 
   function parse(text) {              // { name, hint } or null
@@ -46,7 +47,7 @@
   }
 
   function mix(a, b, part) {
-    var f = function (x, y) { return Math.round(x + (y - x) * part); };
+    var f = function (x, y) { return Math.round(x + (y - x) * part) | 0; };
     return new Awt.Color(f(a.getRed(), b.getRed()), f(a.getGreen(), b.getGreen()), f(a.getBlue(), b.getBlue()));
   }
   // name, hint in grey, code on the right
@@ -58,14 +59,14 @@
     var fm = g.getFontMetrics(), y = Math.floor((c.getHeight() + fm.getAscent() - fm.getDescent()) / 2);
     if (v.code) {
       right -= fm.stringWidth(v.code);
-      g.setColor(dim); g.drawString(v.code, right, y);
+      g.setColor(dim); g["drawString(String,float,float)"](v.code, right, y);
       right -= 14;
     }
     g.setColor(fg);
     var name = fit(fm, v.name, right - x);
-    g.drawString(name, x, y);
+    g["drawString(String,float,float)"](name, x, y);
     x += fm.stringWidth(name) + 10;
-    if (v.hint && right - x > 24) { g.setColor(dim); g.drawString(fit(fm, v.hint, right - x), x, y); }
+    if (v.hint && right - x > 24) { g.setColor(dim); g["drawString(String,float,float)"](fit(fm, v.hint, right - x), x, y); }
   }
   function fit(fm, s, w) {
     if (fm.stringWidth(s) <= w) return s;
@@ -143,7 +144,7 @@
         var g = g0.create();
         try {
           if (inList) { g.setColor(cell.getBackground()); g.fillRect(0, 0, cell.getWidth(), cell.getHeight()); }
-          if (inList && on) { g.setFont(cell.getFont()); g.setColor(cell.getForeground()); g.drawString("✓", 7, Math.floor(cell.getHeight() / 2) + 5); }
+          if (inList && on) { g.setFont(cell.getFont()); g.setColor(cell.getForeground()); g["drawString(String,float,float)"]("✓", 7, Math.floor(cell.getHeight() / 2) + 5); }
           drawValue(g, cell, v, inList ? 24 : 4, cell.getWidth() - (inList ? 12 : 6), chosen);
         } finally { g.dispose(); }
       }
@@ -208,7 +209,7 @@
 
   function install(tree) {
     var own = tree.getCellRenderer();
-    if (!own || String(own.getClass().getName()) !== CAF) return;
+    if (!own || !CAF.test(String(own.getClass().getName()))) return;
     tree.setCellRenderer(renderer(own));
     if (tree.getClientProperty("ocm.values")) return;
     tree.putClientProperty("ocm.values", true);
